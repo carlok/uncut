@@ -25,6 +25,21 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 | 1 | 0:03.04–0:04.56 | ? | ? | | | Title card words |
 | 4 | 0:09.56–0:13.56 | A.mp4 | 0:12.00–0:19.96 | 1.99x | 0.92 | Fast part |
 
+## Docker or Podman
+
+The `Dockerfile` (Python 3.12 and Debian's ffmpeg, about 790 MB) works with both runtimes. The working directory in
+the container is `/work`, so mount your footage there and use relative paths:
+
+```
+docker build -t uncut .                 # podman build -t uncut .
+docker run --rm -v "$PWD":/work uncut analyze final.mkv rushes/ -o edit.json
+podman run --rm -v "$PWD":/work:Z uncut export edit.json --format edl
+```
+
+On the real-footage test, Debian's ffmpeg 7.1.6 in the container gave the same 13 segments, rushes and source ranges
+as Homebrew's 9.0.2 on the host. Final-time boundaries came out 0.02 s later and the 2x clip at 1.998x instead of
+1.987x, so expect a frame of difference between ffmpeg builds.
+
 ## Where this came from
 
 It started with a video that had been compressed, degraded and exported with subtitles embedded. The director had
@@ -35,6 +50,16 @@ The goal was to work backwards from that one flattened file. Find where every cu
 each piece came from, and the exact time frame inside it. Then build the editing project again, with every segment
 pointing back at its source clip. The embedded subtitles turned out to be useful too: each line can be placed in
 the source footage, not just in the export.
+
+```mermaid
+flowchart LR
+    RU["rushes<br/>(original footage)"] --> PRJ["editing project<br/>(not available)"]
+    PRJ --> EXP["export: compressed, degraded,<br/>subtitles embedded"]
+    EXP --> RC["director re-cuts it,<br/>extra cuts"]
+    RC --> FIN["final file"]
+    FIN -. uncut .-> OUT["recovered edit<br/>edit.json, EDL, OTIO"]
+    RU -. uncut .-> OUT
+```
 
 `uncut` is that tool. It has not been run on that original project. The [real footage](#real-footage) section below
 recreates the situation with a public short film: rushes cut from the film, an original edit, and a later,
@@ -53,6 +78,23 @@ degraded and re-cut export, with the answer known in advance.
    source in/out against real pixels.
 5. Read the embedded subtitle stream and map each cue to rush and source time.
 
+```mermaid
+flowchart LR
+    F["final video"] --> FP1["fingerprint<br/>32x18 gray, top 78%"]
+    R["rushes"] --> FP2["fingerprint<br/>+ difference hash"]
+    FP1 --> M["shortlist by hash,<br/>compare pixels without<br/>brightness and contrast"]
+    FP2 --> M
+    M --> V["Viterbi path over time<br/>(jump cost, unmatched allowed)"]
+    V --> G["group into runs,<br/>ramps are speed changes"]
+    G --> B["refine cuts and<br/>source in/out on pixels"]
+    B --> C["map subtitle cues<br/>to rush time"]
+    SUB["subtitle track"] --> C
+    C --> E["edit.json + edit.md"]
+    E --> X["export: EDL, OTIO"]
+    E --> RR["render from rushes"] --> VV["verify: SSIM per segment"]
+    E --> D["diff against<br/>another edit"]
+```
+
 ## The benchmark
 
 `tests/make_benchmark.py` builds five rushes, an original cut `v1` (10 clips) and a later export `v2`:
@@ -62,7 +104,8 @@ tool is given only `v2` and the rushes (see `examples/benchmark/`):
 
 - all 9 clips of `v2` are recovered with in/out within 0.1 s; `v1` gives 10/10;
 - `diff v1 v2` reports the 2 dropped clips, the 2 trims, the moved clip, the jump cut and the extension;
-- the rebuilt video scores SSIM 0.94 to 0.99 per segment against the export;
+- the rebuilt video scores SSIM 0.94 to 0.99 per segment against the export (lower when the same test runs in the
+  container with Debian's ffmpeg, down to 0.51; see [Test](#test));
 - EDL and OTIO load in OpenTimelineIO (checked with its CMX3600 adapter).
 
 Three separate generations of the benchmark gave identical segment counts. Earlier versions of the matcher
@@ -131,7 +174,23 @@ from the film, under the same licence.
 ```
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # needs ImageMagick, not drawtext; about 1 minute
+docker build --target test -t uncut-test . && docker run --rm uncut-test        # the two synthetic tests, with Debian's ffmpeg
 ```
+
+The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). On its first run, with
+ffmpeg 7.1.6, every matching assertion passed (segment count, rush, in and out points, speed, subtitles, diff, EDL,
+OTIO) but both tests failed their last check, that every segment's SSIM is above 0.9. `test_roundtrip` scored its
+matched segments 0.88 to 0.93; `test_benchmark` scored 0.51 to 0.98, the two lowest on the finely patterned rush R5.
+I compared the export and the rebuild by eye at two of those moments and the pictures line up; the visible
+differences are the burned captions and compression. So this looks like whole-frame SSIM being harsh on that
+material (the same symptom as `verify` on the real-footage export, above), not a matching error. I have not run the
+oracle control on it, and I did not find why the first run scored higher.
+
+## The explainer short
+
+[docs/make_short.py](docs/make_short.py) builds a 57 s vertical video that explains the tool, from a benchmark run;
+[docs/short.md](docs/short.md) has the storyboard and the text to upload with it. The video itself is not in the
+repository.
 
 ## Licence
 

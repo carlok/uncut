@@ -11,5 +11,8 @@ __pycache__/
 /bench[0-9]*/
 /bench_real/
 
+# the explainer short is built from docs/make_short.py and not published here
+/short/
+
 # local assistant config
 CLAUDE.md
