@@ -74,9 +74,12 @@ degraded and re-cut export, with the answer known in advance.
 3. Decode the best path through time (Viterbi): continuing a shot is nearly free, a jump costs a fixed
    price, "unmatched" is always available. A look-alike frame elsewhere loses to the frame that continues
    the shot. Cuts are the places where the path jumps; a straight ramp is a speed change.
-4. Snap each cut to ffmpeg's scene detection or refine it frame by frame, then refine each segment's
+4. Re-score each run at full frame rate against the other sources its samples voted for, and move it only if
+   another source fits clearly better. Four samples a second are too coarse to tell two stretches of a
+   self-similar rush apart.
+5. Snap each cut to ffmpeg's scene detection or refine it frame by frame, then refine each segment's
    source in/out against real pixels.
-5. Read the embedded subtitle stream and map each cue to rush and source time.
+6. Read the embedded subtitle stream and map each cue to rush and source time.
 
 ```mermaid
 flowchart TD
@@ -86,7 +89,8 @@ flowchart TD
     FP2 --> M
     M --> V["Viterbi path over time<br/>(jump cost, unmatched allowed)"]
     V --> G["group into runs,<br/>ramps are speed changes"]
-    G --> B["refine cuts and<br/>source in/out on pixels"]
+    G --> S["re-score each run's source<br/>at full frame rate"]
+    S --> B["refine cuts and<br/>source in/out on pixels"]
     B --> C["map subtitle cues<br/>to rush time"]
     SUB["subtitle track"] --> C
     C --> E["edit.json + edit.md"]
@@ -105,7 +109,7 @@ tool is given only `v2` and the rushes (see `examples/benchmark/`):
 - all 9 clips of `v2` are recovered with in/out within 0.1 s; `v1` gives 10/10;
 - `diff v1 v2` reports the 2 dropped clips, the 2 trims, the moved clip, the jump cut and the extension;
 - the rebuilt video scores SSIM 0.95 to 0.99 per segment against the export (measured with Debian's ffmpeg 7.1.6, R5
-  seeded 1 or 3; seed 2 is a known failure, see [Test](#test));
+  seeded 1, 2 or 3, see [Test](#test));
 - EDL and OTIO load in OpenTimelineIO (checked with its CMX3600 adapter).
 
 Three separate generations of the benchmark gave identical segment counts. Earlier versions of the matcher
@@ -182,7 +186,7 @@ docker build --target test -t uncut-test . && docker run --rm uncut-test        
 The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). Both tests pass there, with
 Debian's ffmpeg 7.1.6. Its first run did not: every matching assertion passed but the last check, that every
 segment's SSIM is above 0.9, failed (0.88 to 0.93 in `test_roundtrip`, 0.51 to 0.98 in `test_benchmark`). That was
-three separate faults, now fixed:
+three separate faults, and a fourth that showed on one seed of R5 only. All four are fixed:
 
 - **R5 was random.** ffmpeg's `sierpinski` source picks a new seed on every run, so the benchmark's R5 was a different
   picture each build. `tests/make_benchmark.py` now passes `seed=1`.
@@ -197,12 +201,19 @@ three separate faults, now fixed:
   enough to take SSIM on a fast-moving pattern to 0.5. `render` now cuts each segment to exactly the frames the final
   has there (PCM sound, no B-frames, one ffmpeg per part, stream-copied together, sound encoded once), and `verify`
   compares in the final's own time.
+- **A self-similar rush.** With R5 seeded 2 the last clip came back as R5 9.6 to 11.1 s instead of 17.5 to 19.0 s and
+  scored 0.55. The matcher compares four samples a second at 32x18, and a sample can sit an eighth of a second from
+  the frame it should meet. On a zooming fractal that is enough for a wrong stretch of the same rush to look as close
+  as the right one (0.07 to 0.22 against 0.20 to 0.22 on the last clip's samples). Frame to frame at 48x36 the right
+  stretch is far closer: 0.04 to 0.06 against 0.22. `analyze` now collects the other sources a run's hash shortlists
+  vote for (`alt_sources`), re-scores them at full frame rate (`span_score`) and moves the run only when one fits
+  clearly better (`check_sources`).
 
 How I know: a plan built by matching every export frame to rush frames (not from the recovered edit) scores 0.95 to 0.99
-on all nine segments through the new `render` and `verify`. Seeds 1 and 3 of R5 pass; seed 2 does not, and not because
-of timing: the recovered last clip points at R5 at 9.6 s instead of 17.5 s (the pattern is self-similar), and it
-scores 0.55. Seed 1 was my first choice, not picked for passing. The real-footage edit is unchanged and its SSIM
-values moved by less than 0.002.
+on all nine segments through the new `render` and `verify`. With the matcher fix, R5 seeds 1, 2 and 3 all pass (lowest
+segment 0.948, 0.957 and 0.949) and the last clip lands within 0.06 s of its true source in point. Seed 1 was my first
+choice, not picked for passing; seed 2 is the one that failed before the fix. `tests.test_real` still passes (12 of
+12 clips).
 
 ## The explainer short
 

@@ -187,16 +187,10 @@ JUMP_COST = 1.0  # price of a cut, in units of frame mismatch; keeps look-alike 
 KEEP = 12        # best survivors of the previous sample whose continuations are always considered
 
 
-def match_samples(final_feats, index, fps, match_dist, log):
-    """Best (file, source time, distance) for every final sample.
-
-    Viterbi decode. For each sample the candidates are the nearest rush frames by hash plus the
-    continuations of the best candidates of the previous sample; the emission cost is the pixel
-    difference; moving on by 0..3 rush frames is free, any other move costs JUMP_COST. A look-alike
-    frame elsewhere therefore loses to the frame that continues the shot."""
+def shortlists(final_feats, index):
+    """Per final sample: the SHORTLIST rush frames (file, frame) nearest by hash, best first; [] for a flat frame."""
     import heapq
-    dt = 1.0 / fps
-    short = []  # per sample: nearest rush frames by hash, best first
+    short = []
     for tf, h, px0 in final_feats:
         if h.bit_count() < MIN_BITS:
             short.append([])
@@ -204,6 +198,19 @@ def match_samples(final_feats, index, fps, match_dist, log):
             short.append([(fi, j) for _, fi, j in heapq.nsmallest(
                 SHORTLIST, (((h ^ x).bit_count(), fi, j) for fi, (H, _) in enumerate(index)
                             for j, x in enumerate(H)))])
+    return short
+
+
+def match_samples(final_feats, index, fps, match_dist, log, short=None):
+    """Best (file, source time, distance) for every final sample.
+
+    Viterbi decode. For each sample the candidates are the nearest rush frames by hash plus the
+    continuations of the best candidates of the previous sample; the emission cost is the pixel
+    difference; moving on by 0..3 rush frames is free, any other move costs JUMP_COST. A look-alike
+    frame elsewhere therefore loses to the frame that continues the shot."""
+    dt = 1.0 / fps
+    if short is None:
+        short = shortlists(final_feats, index)
     layers = []  # per sample: {(cand, step): (cost, previous state)}; cand None = unmatched
     for k, (tf, h, px0) in enumerate(final_feats):
         px = nrm(px0)
@@ -432,6 +439,95 @@ def refine_edge(final_path, rush_path, tf, pred, fps, rate=1.0, forward=True, fr
     return best_t + rate * (tf - lo)
 
 
+def alt_sources(run, short, fps, a, top=3, tol=0.2):
+    """Where else could this run come from? Peaks in the hash shortlists of its samples: (file, offset b, votes)
+    for source = a*final + b, where several samples agree on the offset. In a self-similar rush (a fractal, a
+    grid, a crowd) the stretch the matcher chose and the true one both show up here."""
+    ks = [round(t * fps) for t in run.ts][::max(1, len(run.ts) // 12)]
+    hits = [(fi, j / fps - a * k / fps, k) for k in ks if k < len(short) for fi, j in short[k]]
+    found = []
+    while hits and len(found) < top:
+        best = None
+        for fi, b, _ in hits:
+            near = [h for h in hits if h[0] == fi and abs(h[1] - b) <= tol]
+            votes = len({h[2] for h in near})
+            if best is None or votes > best[0]:
+                best = (votes, fi, near)
+        votes, fi, near = best
+        if votes < 2:
+            break
+        bs = sorted(h[1] for h in near)
+        c = bs[len(bs) // 2]
+        found.append((fi, c, votes))
+        hits = [h for h in hits if not (h[0] == fi and abs(h[1] - c) <= 3 * tol)]
+    return found
+
+
+def span_score(fin, rush_path, a, b, ffps, margin=0.2):
+    """Mean normalised pixel difference between final frames fin = [(t, nrm pixels)] and the rush at a*t + b, frame
+    by frame at full rate, allowing a shift of up to `margin` seconds. Returns (score, shift) or None."""
+    r0 = max(math.floor((a * fin[0][0] + b - margin - 0.1) * ffps) / ffps, 0.0)
+    rh = frame_pixels(rush_path, r0, a * (fin[-1][0] - fin[0][0]) + 2 * margin + 0.3, ffps)
+    if not rh:
+        return None
+    cache = {}
+    best = None
+    for s in range(-round(margin * ffps), round(margin * ffps) + 1):
+        ds = []
+        for t, p in fin:
+            i = round((a * t + b + s / ffps - r0) * ffps)
+            if 0 <= i < len(rh):
+                if i not in cache:
+                    cache[i] = nrm(rh[i][1])
+                ds.append(l1(p, cache[i]))
+        if len(ds) >= 0.8 * len(fin):
+            m = sum(ds) / len(ds)
+            if best is None or m < best[0]:
+                best = (m, s / ffps)
+    return best
+
+
+def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log):
+    """Re-score where each matched run comes from at full frame rate, against the other sources its samples vote for.
+
+    The matcher compares 4 samples a second at 32x18, and a sample falls up to an eighth of a second away from the
+    frame it should meet. On fast, self-similar footage that is enough for a wrong stretch of the same rush to look
+    as close as the right one (SSIM 0.5 after a rebuild). At full rate, frame to frame, the right stretch is
+    several times closer, so a run moves to another source only when that is clearly the better fit."""
+    for r in runs:
+        if r.file is None or len(r.ts) < 2:
+            continue
+        a, b = r.fit()
+        alts = [(fi, bb) for fi, bb, _ in alt_sources(r, short, fps, a) if not (fi == r.file and abs(bb - b) <= 0.3)]
+        if not alts:
+            continue
+        t0, t1 = r.ts[0], r.ts[-1]
+        if t1 - t0 > 5.0:  # five seconds are evidence enough
+            t0, t1 = (t0 + t1) / 2 - 2.5, (t0 + t1) / 2 + 2.5
+        frames = frame_pixels(final, t0, t1 - t0 + 0.5 / ffps, ffps)
+        fin = [(t, nrm(px)) for t, px in frames[::max(1, len(frames) // 30)]]
+        if len(fin) < 2:
+            continue
+        cur = span_score(fin, rushes[r.file]["path"], a, b, ffps)
+        if cur is None:
+            cur = (2.0, 0.0)
+        pick = None
+        for fi, bb in alts:
+            sc = span_score(fin, rushes[fi]["path"], a, bb, ffps)
+            if sc is not None and (pick is None or sc[0] < pick[0]):
+                pick = (sc[0], sc[1], fi, bb)
+        if pick is None or not (pick[0] < 0.7 * cur[0] and cur[0] - pick[0] > 0.05):
+            continue
+        score, shift, fi, bb = pick
+        log(f"  run at {r.ts[0]:.2f}s: {os.path.basename(rushes[fi]['path'])} fits better than "
+            f"{os.path.basename(rushes[r.file]['path'])} ({score:.3f} against {cur[0]:.3f} at full rate)")
+        r.file = fi
+        r.tr = [a * t + bb + shift for t in r.ts]
+        n = len(index[fi][1])
+        r.dist = [l1(nrm(feats[round(t * fps)][2]), nrm(index[fi][1][min(max(round(tr * fps), 0), n - 1)]))
+                  for t, tr in zip(r.ts, r.tr)]
+
+
 def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
     finfo = probe(final)
     rushes = [probe(p) for p in rush_paths]
@@ -441,8 +537,10 @@ def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
     log("fingerprinting final")
     fh = frame_features(final, 0, None, fps)
     log(f"matching {len(fh)} samples")
-    samples = match_samples(fh, index, fps, match_dist, log)
+    short = shortlists(fh, index)
+    samples = match_samples(fh, index, fps, match_dist, log, short)
     runs = merge_ramps(group_runs(samples, fps), fps)
+    check_sources(final, runs, short, fh, index, rushes, fps, finfo["fps"], log)
     runs = grow_runs(runs, fh, index, fps)
     # tiny runs (< 2 samples) carry too little evidence; fold them into unmatched
     for r in runs:
