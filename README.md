@@ -212,7 +212,8 @@ three separate faults, and a fourth that showed on one seed of R5 only. All four
 How I know: a plan built by matching every export frame to rush frames (not from the recovered edit) scores 0.95 to 0.99
 on all nine segments through the new `render` and `verify`. With the matcher fix, R5 seeds 1, 2 and 3 all pass (lowest
 segment 0.948, 0.957 and 0.949) and the last clip lands within 0.06 s of its true source in point. Seed 1 was my first
-choice, not picked for passing; seed 2 is the one that failed before the fix. `tests.test_real` still passes (12 of
+choice, not picked for passing; seed 2 is the one that failed before the fix, and `tests.test_benchmark` now builds it
+and checks it too (`python tests/make_benchmark.py DIR 3` builds any other seed). `tests.test_real` still passes (12 of
 12 clips).
 
 ## The explainer short

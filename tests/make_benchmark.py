@@ -6,6 +6,8 @@ v2.mkv              a later export of v1: 480x270, heavy compression, burned cap
                     mid-screen), a watermark, an embedded subtitle track, two clips dropped, two trimmed,
                     two swapped, one extra jump cut, shorter overall
 truth_v1.json / truth_v2.json   the plans, as (rush, src_in, dur)
+
+usage: make_benchmark.py DIR [R5_SEED]   (default seed 1)
 """
 import json
 import os
@@ -13,6 +15,7 @@ import subprocess
 import sys
 
 out = sys.argv[1]
+seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1  # R5's pattern; the self-similarity test builds it with seed 2
 os.makedirs(f"{out}/rushes", exist_ok=True)
 sh = lambda *c: subprocess.run(["ffmpeg", "-v", "error", "-y", *c], check=True)
 S = "640x360"
@@ -20,7 +23,7 @@ src = {
     "R1": f"mandelbrot=size={S}:rate=25", "R2": f"testsrc2=size={S}:rate=25",
     "R3": f"nullsrc=size={S}:rate=25,format=yuv444p,geq=lum='128+80*sin(X/31+Y/47+T*T/9)+40*sin(X/11-T*1.3)':cb=128:cr=128",
     "R4": f"nullsrc=size={S}:rate=25,format=yuv444p,geq=lum='128+90*sin(hypot(X-320+40*sin(T/3),Y-180)/25-T*1.7)':cb='128+60*sin(X/90+T/2)':cr='128+60*cos(Y/70-T/3)'",
-    "R5": f"sierpinski=size={S}:rate=25:seed=1",  # without a seed ffmpeg picks a random one: a different R5 every build
+    "R5": f"sierpinski=size={S}:rate=25:seed={seed}",  # without a seed ffmpeg picks a random one: a different R5 every build
 }
 for i, (n, f) in enumerate(src.items()):
     sh("-f", "lavfi", "-i", f, "-f", "lavfi", "-i", f"aevalsrc='sin(2*PI*({200 + 60 * i}+{7 + i})*t*(1+t/40))':s=48000", "-t", "30",

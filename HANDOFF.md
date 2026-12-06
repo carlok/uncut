@@ -38,7 +38,8 @@ Known weak spots / next steps, in priority order:
    the 4 samples/s, 32x18 comparison cannot tell the stretches apart. `check_sources` in core.py now re-scores each run
    against the other sources its hash shortlists vote for, frame by frame at 48x36 (the true stretch scores 0.04-0.06,
    the wrong one 0.22), and moves the run if another source is < 0.7x as far and 0.05 better. Seeds 1, 2, 3 all pass
-   (min SSIM 0.95). Change `seed=1` in tests/make_benchmark.py to try others. Not covered: a run that is wrong in only
+   (min SSIM 0.95). tests.test_benchmark covers seeds 1 and 2 (`test_r5_seed_2_stays_on_the_right_stretch`);
+   `python tests/make_benchmark.py DIR 3` builds another. Not covered: a run that is wrong in only
    part of its length, and a true source that is absent from the shortlists (hash too far off).
    (ii) Next to a hole in the export's timestamps the boundary can land one frame late (24.68 for a cut measured at
    24.64), enough to cost SSIM 0.1 on R5; unmatched-segment seeks into an mkv hang ffmpeg 7.1.6 when joined with the
