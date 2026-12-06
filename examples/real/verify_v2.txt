@@ -1,0 +1,13 @@
+segment   0 unmatched ssim=0.999974
+segment   1 matched   ssim=0.93984
+segment   2 matched   ssim=0.957646
+segment   3 matched   ssim=0.936925
+segment   4 matched   ssim=0.90292
+segment   5 matched   ssim=0.848875  <-- low
+segment   6 matched   ssim=0.798313  <-- low
+segment   7 matched   ssim=0.944913
+segment   8 matched   ssim=0.880958  <-- low
+segment   9 matched   ssim=0.960206
+segment  10 matched   ssim=0.956727
+segment  11 matched   ssim=0.956225
+segment  12 matched   ssim=0.911938

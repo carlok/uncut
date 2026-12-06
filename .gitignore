@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+
+# footage never goes in the repo: the benchmark film is downloaded, see README
+*.mp4
+*.mkv
+*.mov
+*.m4v
+*.webm
+/bench/
+/bench[0-9]*/
+/bench_real/
+
+# local assistant config
+CLAUDE.md

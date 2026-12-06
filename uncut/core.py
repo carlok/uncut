@@ -1,0 +1,735 @@
+"""uncut: recover an edit decision list from a finished video and its rushes.
+
+Pure standard library; shells out to ffmpeg/ffprobe.
+
+Pipeline
+  1. fingerprint every rush and the final video (256-bit difference hash of
+     the top 78% of the frame, so burned-in captions at the bottom do not hurt)
+  2. match each sample of the final to the rush frame that looks like it,
+     preferring the match that continues the previous one
+  3. group samples into runs with a constant source offset (a cut is where the
+     offset jumps), merge runs that are one linear ramp (speed change)
+  4. refine every boundary to the exact frame by testing which side explains
+     each frame better
+  5. map embedded subtitle cues onto source files and times
+"""
+from __future__ import annotations
+
+import glob
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+
+VIDEO_EXT = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".mts", ".mxf")
+HASH_W, HASH_H = 32, 18
+MAX_BITS = (HASH_W - 1) * HASH_H
+MIN_BITS = 26  # a hash with fewer set bits is a flat frame
+SHORTLIST = 40  # candidates kept per sample by hash before comparing pixels
+CROP_TOP = 0.78  # keep the top 78% of the frame; captions live below
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, **kw)
+
+
+def probe(path):
+    p = run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path])
+    if p.returncode:
+        raise RuntimeError(f"ffprobe failed on {path}: {p.stderr.decode()[:300]}")
+    j = json.loads(p.stdout)
+    v = next((s for s in j["streams"] if s["codec_type"] == "video"), None)
+    if v is None:
+        raise RuntimeError(f"{path}: no video stream")
+    num, den = (v.get("r_frame_rate") or "25/1").split("/")
+    fps = float(num) / float(den or 1) or 25.0
+    # the container duration includes subtitle and audio tails; what matters is where the picture ends
+    try:
+        dur = float(v["duration"])
+    except (KeyError, ValueError):
+        q = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+                 "stream=nb_read_packets", "-of", "csv=p=0", path])
+        try:
+            dur = int(q.stdout.decode().strip().strip(",")) / fps
+        except ValueError:
+            dur = float(j["format"].get("duration") or 0)
+    return {
+        "path": path,
+        "duration": dur,
+        "fps": fps,
+        "width": int(v["width"]),
+        "height": int(v["height"]),
+        "has_audio": any(s["codec_type"] == "audio" for s in j["streams"]),
+        "subtitle_streams": [s["index"] for s in j["streams"] if s["codec_type"] == "subtitle"],
+    }
+
+
+def frame_features(path, start, dur, fps):
+    """Return [(time, hash, pixels)] for frames sampled at `fps` from start to start+dur.
+
+    pixels is a small grayscale image (the top of the frame only); hash is a difference
+    hash of it, used to shortlist candidates cheaply."""
+    vf = (f"fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,"
+          f"scale={HASH_W}:{HASH_H}:flags=area,format=gray")
+    # seek 1 ms early so a start that sits on a frame (give or take float error) keeps that frame
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}"]
+    if dur is not None:
+        cmd += ["-t", f"{dur:.4f}"]
+    cmd += ["-i", path, "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
+    data = run(cmd).stdout
+    n = HASH_W * HASH_H
+    out = []
+    for i in range(len(data) // n):
+        f = data[i * n:(i + 1) * n]
+        h = 0
+        for r in range(HASH_H):
+            row = f[r * HASH_W:(r + 1) * HASH_W]
+            for c in range(HASH_W - 1):
+                h = (h << 1) | (row[c] < row[c + 1])
+        out.append((max(start, 0) + i / fps, h, f))
+    return out
+
+
+def frame_hashes(path, start, dur, fps):
+    return [(t, h) for t, h, _ in frame_features(path, start, dur, fps)]
+
+
+def nrm(px):
+    """Zero mean, unit spread: a match then survives brightness, contrast and saturation changes."""
+    n = len(px)
+    m = sum(px) / n
+    sd = max((sum((x - m) ** 2 for x in px) / n) ** 0.5, 2.0)  # floor: do not blow up noise in flat frames
+    return [(x - m) / sd for x in px]
+
+
+def l1(a, b):
+    """Mean absolute difference of two normalised frames (about 1.1 for unrelated frames)."""
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def scene_cuts(path, thr=0.3):
+    p = run(["ffmpeg", "-v", "info", "-i", path, "-an", "-vf",
+             f"select='gt(scene,{thr})',showinfo", "-f", "null", "-"])
+    return [float(m) for m in re.findall(r"pts_time:([0-9.]+)", p.stderr.decode())]
+
+
+def read_srt(path, stream_index):
+    p = run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:{stream_index}", "-f", "srt", "-"])
+    cues = []
+    for block in re.split(r"\n\s*\n", p.stdout.decode("utf-8", "replace").strip()):
+        lines = block.strip().splitlines()
+        for i, ln in enumerate(lines):
+            m = re.match(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", ln)
+            if m:
+                g = [int(x) for x in m.groups()]
+                cues.append({"start": g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
+                             "end": g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000,
+                             "text": " ".join(lines[i + 1:]).strip()})
+                break
+    return cues
+
+
+@dataclass
+class Run:
+    file: int | None  # index into rushes, None = unmatched
+    ts: list = field(default_factory=list)  # final times
+    tr: list = field(default_factory=list)  # source times
+    dist: list = field(default_factory=list)
+
+    def fit(self):
+        """Least squares tr = a*tf + b. Snaps a to 1 when close."""
+        n = len(self.ts)
+        if n < 2:
+            return 1.0, (self.tr[0] - self.ts[0]) if n else 0.0
+        mt, mr = sum(self.ts) / n, sum(self.tr) / n
+        den = sum((t - mt) ** 2 for t in self.ts)
+        a = sum((t - mt) * (r - mr) for t, r in zip(self.ts, self.tr)) / den if den else 1.0
+        if abs(a - 1) < 0.03:
+            return 1.0, sum(r - t for t, r in zip(self.ts, self.tr)) / n
+        return a, mr - a * mt
+
+    def residual(self):
+        a, b = self.fit()
+        return max((abs(a * t + b - r) for t, r in zip(self.ts, self.tr)), default=0.0)
+
+
+def build_rush_index(rushes, fps, log):
+    idx = []
+    for i, r in enumerate(rushes):
+        log(f"  fingerprinting rush {i + 1}/{len(rushes)}: {os.path.basename(r['path'])}")
+        fs = frame_features(r["path"], 0, None, fps)
+        idx.append(([h for _, h, _ in fs], [px for _, _, px in fs]))
+    return idx
+
+
+JUMP_COST = 1.0  # price of a cut, in units of frame mismatch; keeps look-alike frames from splitting a shot
+KEEP = 12        # best survivors of the previous sample whose continuations are always considered
+
+
+def match_samples(final_feats, index, fps, match_dist, log):
+    """Best (file, source time, distance) for every final sample.
+
+    Viterbi decode. For each sample the candidates are the nearest rush frames by hash plus the
+    continuations of the best candidates of the previous sample; the emission cost is the pixel
+    difference; moving on by 0..3 rush frames is free, any other move costs JUMP_COST. A look-alike
+    frame elsewhere therefore loses to the frame that continues the shot."""
+    import heapq
+    dt = 1.0 / fps
+    short = []  # per sample: nearest rush frames by hash, best first
+    for tf, h, px0 in final_feats:
+        if h.bit_count() < MIN_BITS:
+            short.append([])
+        else:
+            short.append([(fi, j) for _, fi, j in heapq.nsmallest(
+                SHORTLIST, (((h ^ x).bit_count(), fi, j) for fi, (H, _) in enumerate(index)
+                            for j, x in enumerate(H)))])
+    layers = []  # per sample: {(cand, step): (cost, previous state)}; cand None = unmatched
+    for k, (tf, h, px0) in enumerate(final_feats):
+        px = nrm(px0)
+        flat = h.bit_count() < MIN_BITS
+        cands = {}
+        if not flat:
+            for c in short[k]:
+                cands[c] = None
+            # the first frames of a shot rank badly by hash; the frames a few samples later usually do not,
+            # so also try where those would have been one to three samples earlier (at 1x and at 2x)
+            for m in (1, 2, 3):
+                if k + m < len(short):
+                    for fi, j in short[k + m][:6]:
+                        for back in (m, 2 * m):
+                            if j - back >= 0:
+                                cands[(fi, j - back)] = None
+            if layers:
+                prev_best = sorted((st for st in layers[-1] if st[0] is not None), key=lambda st: layers[-1][st][0])[:KEEP]
+                for (fi, j), _ in prev_best:
+                    for d in range(0, 4):
+                        if j + d < len(index[fi][0]):
+                            cands[(fi, j + d)] = None
+            for c in cands:
+                cands[c] = min(l1(px, nrm(index[c[0]][1][c[1]])), 2 * match_dist)
+        emis = dict(cands)
+        emis[None] = match_dist
+        new = {}
+        if not layers:
+            for c, e in emis.items():
+                new[(c, 1)] = (e, None)
+        else:
+            P = layers[-1]
+            best_m = min(((v[0], st) for st, v in P.items() if st[0] is not None), default=(1e18, None))
+            best_u = (P[(None, 1)][0], (None, 1)) if (None, 1) in P else (1e18, None)
+            # jumps: any matched state to any candidate costs JUMP; to or from "unmatched" costs 0.3
+            for c, e in emis.items():
+                if c is None:
+                    opts = [(best_m[0] + 0.3, best_m[1]), (best_u[0], best_u[1])]
+                else:
+                    opts = [(best_m[0] + JUMP_COST, best_m[1]), (best_u[0] + 0.3, best_u[1])]
+                v, back = min(opts, key=lambda o: o[0])
+                new[(c, 1)] = (v + e, back)
+            # continuing a shot: move on by 0..3 rush frames; only a change of speed costs anything
+            for (pc, pstep), (pcost, _) in P.items():
+                if pc is None:
+                    continue
+                for d in range(0, 4):
+                    c = (pc[0], pc[1] + d)
+                    if c in emis:
+                        v = pcost + 0.15 * abs(d - pstep) + emis[c]
+                        if (c, d) not in new or v < new[(c, d)][0]:
+                            new[(c, d)] = (v, (pc, pstep))
+        layers.append(new)
+    # backtrack
+    res = []
+    path = []
+    if layers:
+        st = min(layers[-1], key=lambda x: layers[-1][x][0])
+        for L in range(len(layers) - 1, -1, -1):
+            path.append(st[0])
+            st = layers[L][st][1]
+        path.reverse()
+    for (tf, h, px), c in zip(final_feats, path):
+        if c is None:
+            res.append((tf, None, None, match_dist))
+        else:
+            res.append((tf, c[0], c[1] / fps, l1(nrm(px), nrm(index[c[0]][1][c[1]]))))
+    return res
+
+
+def group_runs(samples, fps):
+    dt = 1.0 / fps
+    # one-sample outliers take their neighbours' identity
+    s = list(samples)
+    for i in range(1, len(s) - 1):
+        a, b, c = s[i - 1], s[i], s[i + 1]
+        if a[1] is not None and a[1] == c[1] and abs((c[2] - a[2]) - 2 * dt) < 1.5 * dt \
+                and (b[1] != a[1] or abs((b[2] - a[2]) - dt) > 1.5 * dt):
+            s[i] = (b[0], a[1], (a[2] + c[2]) / 2, b[3])
+    runs = []
+    for tf, fi, tr, d in s:
+        cur = runs[-1] if runs else None
+        if cur is not None and cur.file == fi and (
+                fi is None or abs((tr - cur.tr[-1]) - (tf - cur.ts[-1])) <= 1.2 * dt):
+            cur.ts.append(tf)
+            cur.tr.append(tr if tr is not None else 0.0)
+            cur.dist.append(d)
+        else:
+            runs.append(Run(fi, [tf], [tr if tr is not None else 0.0], [d]))
+    return runs
+
+
+def grow_runs(runs, feats, index, fps, limit=1.0):
+    """Let a matched run take over neighbouring unmatched samples that its own line explains better than
+    chance. The first frames of a shot are often the worst quality (a fade, a dissolve, a fresh keyframe)."""
+    dt = 1.0 / fps
+    norm = {}
+
+    def fits(a, b, t):
+        k = round(t * fps)
+        if not 0 <= k < len(feats):
+            return None
+        px = norm.setdefault(k, nrm(feats[k][2]))
+        j = round((a * t + b) * fps)
+        H = index[r.file][1]
+        if not 0 <= j < len(H):
+            return None
+        d = l1(px, nrm(H[j]))
+        return (d, j / fps) if d <= limit else None
+
+    for i, r in enumerate(runs):
+        if r.file is None or len(r.ts) < 3:
+            continue
+        a, b = r.fit()
+        for step, nb_i, end in ((-1, i - 1, 0), (1, i + 1, -1)):
+            if not 0 <= nb_i < len(runs) or runs[nb_i].file is not None:
+                continue
+            u = runs[nb_i]
+            while u.ts:
+                t = u.ts[end]
+                if abs(t - (r.ts[0] if step < 0 else r.ts[-1])) > 1.01 * dt:
+                    break
+                hit = fits(a, b, t)
+                if hit is None:
+                    break
+                d, tr = hit
+                u.ts.pop(end), u.tr.pop(end), u.dist.pop(end)
+                if step < 0:
+                    r.ts.insert(0, t), r.tr.insert(0, tr), r.dist.insert(0, d)
+                else:
+                    r.ts.append(t), r.tr.append(tr), r.dist.append(d)
+    return [r for r in runs if r.ts]
+
+
+def merge_ramps(runs, fps, max_resid=None):
+    """Join neighbouring runs that lie on one straight line: a speed change."""
+    dt = 1.0 / fps
+    max_resid = 0.7 * dt if max_resid is None else max_resid  # samples are quantised to dt
+    out = []
+    for r in runs:
+        if out and r.file is not None and out[-1].file == r.file and len(r.ts) + len(out[-1].ts) >= 4:
+            prev = out[-1]
+            joined = Run(r.file, prev.ts + r.ts, prev.tr + r.tr, prev.dist + r.dist)
+            gap = r.tr[0] - prev.tr[-1]
+            if 0 < gap < 3 * dt * 4 and joined.residual() <= max_resid:
+                out[-1] = joined
+                continue
+        out.append(r)
+    return out
+
+
+def refine_boundary(final_info, rushes, A, B, tb, fps, log):
+    """Exact cut time between matched runs A and B near tb."""
+    dt = 1.0 / fps
+    lo = math.floor((tb - 3 * dt) * fps) / fps
+    lo = max(lo, 0.0)
+    n = int(round(6 * dt * fps)) + 1
+    fin = frame_hashes(final_info["path"], lo, (n + 0.5) / fps, fps)[:n]
+    if len(fin) < 2:
+        return tb
+    costs = []
+    side = []
+    for run_ in (A, B):
+        a, b = run_.fit()
+        r = rushes[run_.file]
+        s0 = a * lo + b - 0.3
+        rh = frame_hashes(r["path"], s0, a * (n / fps) + 0.6, fps)
+        row = []
+        for tf, h in fin:
+            st = a * tf + b
+            near = [(h ^ x).bit_count() for t, x in rh if abs(t - st) <= 1.6 * dt]
+            row.append(min(near) if near else MAX_BITS)
+        side.append(row)
+    dA, dB = side
+    best_k, best_c = 0, 10**9
+    for k in range(len(fin) + 1):
+        c = sum(dA[:k]) + sum(dB[k:])
+        if c < best_c:
+            best_k, best_c = k, c
+    return lo + best_k / fps
+
+
+PIX_W, PIX_H = 48, 36
+
+
+def frame_pixels(path, start, dur, fps):
+    """Like frame_hashes but returns small grayscale images, for frame-exact alignment."""
+    vf = (f"fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}", "-t", f"{dur:.4f}", "-i", path,
+           "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
+    data = run(cmd).stdout
+    n = PIX_W * PIX_H
+    return [(max(start, 0) + i / fps, data[i * n:(i + 1) * n]) for i in range(len(data) // n)]
+
+
+def ssd(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+
+def refine_edge(final_path, rush_path, tf, pred, fps, rate=1.0, forward=True, frames=10, span=0.35):
+    """Source time that shows at final time tf, searched around pred, to the frame."""
+    step = 1.0 / fps
+    lo = tf + step if forward else tf - (frames + 1) * step
+    lo = max(lo, 0.0)
+    fin = [(t, nrm(px)) for t, px in frame_pixels(final_path, lo, (frames + 0.5) * step, fps)[:frames]]
+    if not fin:
+        return pred
+    centre = pred + rate * (lo - tf)
+    r0 = math.floor((centre - span - 0.1) * fps) / fps  # stay on the frame grid
+    rh = [(t, nrm(px)) for t, px in frame_pixels(rush_path, r0, 2 * span + rate * frames * step + 0.3, fps)]
+    if not rh:
+        return pred
+    best_t, best_c = None, None
+    for t_r0, _ in rh:
+        if abs(t_r0 - centre) > span:
+            continue
+        c = 0
+        for i, (_, px) in enumerate(fin):
+            want = t_r0 + i * step * rate
+            nearest = min(rh, key=lambda r: abs(r[0] - want))
+            c += ssd(px, nearest[1])
+        if best_c is None or c < best_c:
+            best_t, best_c = t_r0, c
+    if best_t is None:
+        return pred
+    return best_t + rate * (tf - lo)
+
+
+def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
+    finfo = probe(final)
+    rushes = [probe(p) for p in rush_paths]
+    log(f"final: {finfo['duration']:.2f}s {finfo['width']}x{finfo['height']} @ {finfo['fps']:.2f}")
+    log("indexing rushes")
+    index = build_rush_index(rushes, fps, log)
+    log("fingerprinting final")
+    fh = frame_features(final, 0, None, fps)
+    log(f"matching {len(fh)} samples")
+    samples = match_samples(fh, index, fps, match_dist, log)
+    runs = merge_ramps(group_runs(samples, fps), fps)
+    runs = grow_runs(runs, fh, index, fps)
+    # tiny runs (< 2 samples) carry too little evidence; fold them into unmatched
+    for r in runs:
+        if r.file is not None and len(r.ts) < 2:
+            r.file = None
+    cuts = scene_cuts(final)
+    dt = 1.0 / fps
+    # boundaries between runs
+    bounds = [0.0]
+    for p, q in zip(runs, runs[1:]):
+        tb = (p.ts[-1] + dt + q.ts[0]) / 2
+        snap = min(cuts, key=lambda c: abs(c - tb), default=None)
+        if snap is not None and abs(snap - tb) <= dt * 1.5:
+            tb = snap
+        elif p.file is not None and q.file is not None:
+            log(f"  refining boundary near {tb:.2f}s")
+            tb = refine_boundary(finfo, rushes, p, q, tb, finfo["fps"], log)
+        bounds.append(tb)
+    bounds.append(finfo["duration"])
+    segs = []
+    for i, r in enumerate(runs):
+        t0, t1 = bounds[i], bounds[i + 1]
+        seg = {"index": i, "final_in": round(t0, 3), "final_out": round(t1, 3)}
+        if r.file is None:
+            seg.update(kind="unmatched", note="no rush frame resembles this part: title card, graphic, "
+                       "generated or reframed footage")
+        else:
+            a, b = r.fit()
+            mean_d = sum(r.dist) / len(r.dist)
+            conf = max(0.0, 1 - mean_d / match_dist)
+            rp, ffps = rushes[r.file]["path"], finfo["fps"]
+            if t1 - t0 > 0.6:
+                s_in = refine_edge(final, rp, t0, a * t0 + b, ffps, a, True)
+                s_out = refine_edge(final, rp, t1, a * t1 + b, ffps, a, False)
+                sp = (s_out - s_in) / (t1 - t0)
+                if abs(sp - 1) < 0.03:
+                    sp, s_out = 1.0, s_in + (t1 - t0)
+            else:
+                s_in, s_out, sp = a * t0 + b, a * t1 + b, a
+            seg.update(kind="matched", rush=rp, src_in=round(s_in, 3), src_out=round(s_out, 3),
+                       speed=round(sp, 3), confidence=round(conf, 2), samples=len(r.ts))
+        segs.append(seg)
+    # subtitles
+    cues = []
+    for si in finfo["subtitle_streams"][:1]:
+        cues = read_srt(final, si)
+    for c in cues:
+        mid = (c["start"] + c["end"]) / 2
+        for s in segs:
+            if s["final_in"] <= mid < s["final_out"]:
+                c["segment"] = s["index"]
+                if s["kind"] == "matched":
+                    c["rush"] = s["rush"]
+                    c["src_start"] = round(s["src_in"] + (c["start"] - s["final_in"]) * s["speed"], 3)
+                    c["src_end"] = round(s["src_in"] + (c["end"] - s["final_in"]) * s["speed"], 3)
+                break
+    return {"final": {k: finfo[k] for k in ("path", "duration", "fps", "width", "height", "has_audio")},
+            "rushes": [r["path"] for r in rushes], "segments": segs, "subtitles": cues,
+            "params": {"sample_fps": fps, "match_dist": match_dist}}
+
+
+def fmt(t):
+    m, s = divmod(t, 60)
+    return f"{int(m)}:{s:05.2f}"
+
+
+def report(edit):
+    L = [f"# Recovered edit of {os.path.basename(edit['final']['path'])}", "",
+         "| # | final | rush | source | speed | conf | subtitles |", "|---|---|---|---|---|---|---|"]
+    for s in edit["segments"]:
+        subs = " / ".join(c["text"] for c in edit["subtitles"] if c.get("segment") == s["index"])[:60]
+        if s["kind"] == "matched":
+            L.append(f"| {s['index']} | {fmt(s['final_in'])}–{fmt(s['final_out'])} | "
+                     f"{os.path.basename(s['rush'])} | {fmt(s['src_in'])}–{fmt(s['src_out'])} | "
+                     f"{s['speed']:g}x | {s['confidence']:.2f} | {subs} |")
+        else:
+            L.append(f"| {s['index']} | {fmt(s['final_in'])}–{fmt(s['final_out'])} | ? | ? | | | {subs} |")
+    un = [s for s in edit["segments"] if s["kind"] == "unmatched"]
+    L += ["", f"{len(edit['segments']) - len(un)} segments traced to source, {len(un)} unmatched "
+          f"({sum(s['final_out'] - s['final_in'] for s in un):.1f}s)."]
+    return "\n".join(L) + "\n"
+
+
+def atempo_chain(a):
+    parts = []
+    while a > 2.0:
+        parts.append("atempo=2.0")
+        a /= 2.0
+    while a < 0.5:
+        parts.append("atempo=0.5")
+        a /= 0.5
+    parts.append(f"atempo={a:.5f}")
+    return ",".join(parts)
+
+
+def render(edit, out, workdir, log=lambda *_: None):
+    """Rebuild the video from the rushes. Unmatched parts are copied from the final."""
+    f = edit["final"]
+    W, H, F = f["width"], f["height"], f["fps"]
+    os.makedirs(workdir, exist_ok=True)
+    parts = []
+    for s in edit["segments"]:
+        dur = s["final_out"] - s["final_in"]
+        if dur <= 0.001:
+            continue
+        part = os.path.join(workdir, f"part{s['index']:03d}.mp4")
+        if s["kind"] == "matched":
+            src, ss, a = s["rush"], s["src_in"], s["speed"]
+        else:
+            src, ss, a = f["path"], s["final_in"], 1.0
+        vf = (f"setpts=PTS/{a},scale={W}:{H}:force_original_aspect_ratio=decrease,"
+              f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={F}")
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{max(ss, 0):.4f}", "-t", f"{dur * a:.4f}", "-i", src,
+               "-vf", vf]
+        if f["has_audio"]:
+            cmd += ["-af", f"{atempo_chain(a)},aresample=48000", "-ac", "2"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-t", f"{dur:.4f}", "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p"]
+        if f["has_audio"]:
+            cmd += ["-c:a", "aac", "-b:a", "192k"]
+        cmd.append(part)
+        p = run(cmd)
+        if p.returncode:
+            raise RuntimeError(p.stderr.decode()[:500])
+        parts.append(part)
+        log(f"  rendered segment {s['index']}")
+    lst = os.path.join(workdir, "list.txt")
+    with open(lst, "w") as fh:
+        fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in parts)
+    p = run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out])
+    if p.returncode:
+        raise RuntimeError(p.stderr.decode()[:500])
+    return out
+
+
+def ssim(final, rebuilt, t0, t1):
+    crop = f"crop=iw:floor(ih*{CROP_TOP}):0:0"
+    chain = lambda i: (f"[{i}:v]setpts=PTS-STARTPTS,trim=start={t0:.3f}:end={t1:.3f},setpts=PTS-STARTPTS,"
+                       f"scale=320:-2,{crop}")
+    p = run(["ffmpeg", "-v", "info", "-i", final, "-i", rebuilt, "-lavfi",
+             f"{chain(0)}[a];{chain(1)}[b];[a][b]ssim", "-f", "null", "-"])
+    m = re.search(r"All:([0-9.]+)", p.stderr.decode())
+    return float(m.group(1)) if m else None
+
+
+def verify(edit, rebuilt):
+    res = []
+    half = 0.5 / edit["final"]["fps"]  # window edges at mid-frame, so timestamp rounding cannot shift a frame
+    for s in edit["segments"]:
+        if s["final_out"] - s["final_in"] < 0.2:
+            continue
+        v = ssim(edit["final"]["path"], rebuilt, s["final_in"] - half, s["final_out"] - half)
+        res.append({"segment": s["index"], "kind": s["kind"], "ssim": v})
+    return res
+
+
+def diff(e1, e2, tol=0.15):
+    """Describe how edit e2 differs from edit e1, both recovered against the same rushes."""
+    m1 = [s for s in e1["segments"] if s["kind"] == "matched"]
+    m2 = [s for s in e2["segments"] if s["kind"] == "matched"]
+    name = lambda s: os.path.basename(s["rush"])
+    ov = lambda a, b: min(a["src_out"], b["src_out"]) - max(a["src_in"], b["src_in"]) if name(a) == name(b) else 0
+    ops, used = [], set()
+    # which v1 clip each v2 clip comes from (largest overlap)
+    origin = []
+    for s in m2:
+        best = max(m1, key=lambda a: ov(a, s), default=None)
+        origin.append(best if best is not None and ov(best, s) > tol else None)
+    # order: longest increasing run of v1 positions is "in place"; the rest moved
+    pos = [o["index"] if o else None for o in origin]
+    seq = [(i, p) for i, p in enumerate(pos) if p is not None]
+    best_run, runs = [], []
+    for i, (k, p) in enumerate(seq):  # O(n^2) longest increasing subsequence, n is a few hundred at most
+        runs.append(max([r for r in runs[:i] if r[-1][1] <= p], key=len, default=[]) + [(k, p)])
+    best_run = max(runs, key=len, default=[])
+    in_place = {k for k, _ in best_run}
+    parts_of = {}
+    for i, o in enumerate(origin):
+        if o is not None:
+            parts_of.setdefault(o["index"], []).append(i)
+    for i, s in enumerate(m2):
+        o = origin[i]
+        if o is None:
+            ops.append({"op": "new", "v2": s["index"], "note": f"{name(s)} {s['src_in']:.2f}-{s['src_out']:.2f} is not in v1"})
+            continue
+        head, tail = s["src_in"] - o["src_in"], o["src_out"] - s["src_out"]
+        sib = parts_of[o["index"]]
+        if len(sib) > 1:  # one v1 clip used in several pieces: only its first piece has a head, only its last a tail
+            if i != sib[0]:
+                head = 0.0
+            if i != sib[-1]:
+                tail = 0.0
+        kind = "kept"
+        notes = []
+        if head > tol:
+            kind = "trimmed"; notes.append(f"{head:.2f}s cut from the start")
+        elif head < -tol:
+            kind = "extended"; notes.append(f"starts {-head:.2f}s earlier than v1")
+        if tail > tol:
+            kind = "trimmed" if kind in ("kept", "trimmed") else kind; notes.append(f"{tail:.2f}s cut from the end")
+        elif tail < -tol:
+            kind = "extended"; notes.append(f"runs {-tail:.2f}s past v1's end")
+        if i not in in_place:
+            notes.append("moved in the sequence")
+            kind = "moved" if kind == "kept" else kind + "+moved"
+        ops.append({"op": kind, "v1": o["index"], "v2": s["index"], "note": "; ".join(notes)})
+        used.add(o["index"])
+    # a v1 clip covered by two v2 clips with a gap between: a jump cut inside it
+    for o in m1:
+        parts = sorted((s for s in m2 if ov(o, s) > tol), key=lambda s: s["src_in"])
+        for a, b in zip(parts, parts[1:]):
+            gap = b["src_in"] - a["src_out"]
+            if gap > tol:
+                ops.append({"op": "jump-cut", "v1": o["index"], "v2": b["index"],
+                            "note": f"{gap:.2f}s removed from inside v1 clip {o['index']} "
+                                    f"({name(o)} {a['src_out']:.2f}-{b['src_in']:.2f})"})
+    for o in m1:
+        if o["index"] not in used:
+            ops.append({"op": "dropped", "v1": o["index"],
+                        "note": f"{name(o)} {o['src_in']:.2f}-{o['src_out']:.2f} ({o['final_out'] - o['final_in']:.1f}s)"})
+    ops.sort(key=lambda o: (o.get("v2", 999), o.get("v1", 999)))
+    return ops
+
+
+def diff_report(ops):
+    L = ["| v2 clip | v1 clip | change | detail |", "|---|---|---|---|"]
+    for o in ops:
+        L.append(f"| {o.get('v2', '')} | {o.get('v1', '')} | {o['op']} | {o['note']} |")
+    return "\n".join(L) + "\n"
+
+
+def _tc(frames, fps):
+    n = int(round(fps))
+    f = int(round(frames))
+    return f"{f // (n * 3600):02d}:{f // (n * 60) % 60:02d}:{f // n % 60:02d}:{f % n:02d}"
+
+
+def _reel(path, used):
+    stem = re.sub(r"[^A-Za-z0-9]", "", os.path.splitext(os.path.basename(path))[0]).upper()[:8] or "REEL"
+    name, i = stem, 1
+    while used.setdefault(name, path) != path:  # two rushes must not share a reel name
+        i += 1
+        name = stem[:8 - len(str(i))] + str(i)
+    return name
+
+
+def to_edl(edit, title=None):
+    """CMX3600 EDL, non-drop-frame at the final's frame rate. Source timecode is time from the start of
+    each rush; unmatched parts point at the export itself (reel FINAL) so the list still covers the timeline."""
+    fps = edit["final"]["fps"]
+    fr = lambda t: t * fps
+    used, L = {}, [f"TITLE: {title or os.path.splitext(os.path.basename(edit['final']['path']))[0]}",
+                   "FCM: NON-DROP FRAME", ""]
+    for n, s in enumerate(edit["segments"], 1):
+        if s["final_out"] - s["final_in"] <= 0:
+            continue
+        if s["kind"] == "matched":
+            reel, path, a, b, sp = _reel(s["rush"], used), s["rush"], s["src_in"], s["src_out"], s["speed"]
+        else:
+            reel, path, a, b, sp = "FINAL", edit["final"]["path"], s["final_in"], s["final_out"], 1.0
+        L.append(f"{n:03d}  {reel:<8} B     C        {_tc(fr(a), fps)} {_tc(fr(b), fps)} "
+                 f"{_tc(fr(s['final_in']), fps)} {_tc(fr(s['final_out']), fps)}")
+        if abs(sp - 1) > 0.01:
+            L.append(f"M2   {reel:<8} {fps * sp:05.1f}                {_tc(fr(a), fps)}")
+        L.append(f"* FROM CLIP NAME: {os.path.basename(path)}")
+        if s["kind"] != "matched":
+            L.append("* UNMATCHED: no rush found for this part; it points at the export itself")
+        else:
+            L.append(f"* CONFIDENCE: {s['confidence']}")
+        for c in edit.get("subtitles", []):
+            if c.get("segment") == s["index"]:
+                L.append(f"* SUBTITLE: {c['text']}")
+    return "\n".join(L) + "\n"
+
+
+def to_otio(edit):
+    """OpenTimelineIO JSON (Timeline.1) with one video track; speed changes become LinearTimeWarp."""
+    fps = edit["final"]["fps"]
+    rt = lambda sec: {"OTIO_SCHEMA": "RationalTime.1", "rate": fps, "value": round(sec * fps, 3)}
+    rng = lambda a, d: {"OTIO_SCHEMA": "TimeRange.1", "start_time": rt(a), "duration": rt(d)}
+    kids = []
+    for s in edit["segments"]:
+        d = s["final_out"] - s["final_in"]
+        if d <= 0:
+            continue
+        matched = s["kind"] == "matched"
+        path = s["rush"] if matched else edit["final"]["path"]
+        a = s["src_in"] if matched else s["final_in"]
+        sp = s["speed"] if matched else 1.0
+        meta = {"uncut": {"kind": s["kind"], "confidence": s.get("confidence"),
+                          "subtitles": [c["text"] for c in edit.get("subtitles", []) if c.get("segment") == s["index"]]}}
+        kids.append({
+            "OTIO_SCHEMA": "Clip.2", "name": os.path.basename(path) + ("" if matched else " (unmatched)"),
+            "source_range": rng(a, d * sp),
+            "effects": [{"OTIO_SCHEMA": "LinearTimeWarp.1", "name": "speed", "effect_name": "LinearTimeWarp",
+                         "time_scalar": sp, "metadata": {}}] if abs(sp - 1) > 0.01 else [],
+            "markers": [], "enabled": True, "metadata": meta,
+            "media_references": {"DEFAULT_MEDIA": {"OTIO_SCHEMA": "ExternalReference.1", "name": os.path.basename(path),
+                                                   "target_url": os.path.abspath(path), "available_range": None,
+                                                   "available_image_bounds": None, "metadata": {}}},
+            "active_media_reference_key": "DEFAULT_MEDIA"})
+    track = {"OTIO_SCHEMA": "Track.1", "name": "V1", "kind": "Video", "children": kids, "markers": [],
+             "effects": [], "metadata": {}, "enabled": True, "source_range": None}
+    return {"OTIO_SCHEMA": "Timeline.1", "name": os.path.basename(edit["final"]["path"]), "global_start_time": None,
+            "metadata": {"generator": "uncut"},
+            "tracks": {"OTIO_SCHEMA": "Stack.1", "name": "tracks", "children": [track], "markers": [], "effects": [],
+                       "metadata": {}, "enabled": True, "source_range": None}}

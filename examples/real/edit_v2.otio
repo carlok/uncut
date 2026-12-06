@@ -1,0 +1,558 @@
+{
+  "OTIO_SCHEMA": "Timeline.1",
+  "name": "v2.mkv",
+  "global_start_time": null,
+  "metadata": {
+    "generator": "uncut"
+  },
+  "tracks": {
+    "OTIO_SCHEMA": "Stack.1",
+    "name": "tracks",
+    "children": [
+      {
+        "OTIO_SCHEMA": "Track.1",
+        "name": "V1",
+        "kind": "Video",
+        "children": [
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "v2.mkv (unmatched)",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 0.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "unmatched",
+                "confidence": null,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "v2.mkv",
+                "target_url": "real/v2.mkv",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "street.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 125.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.92,
+                "subtitles": [
+                  "Where were you last night",
+                  "I was walking by the river"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "street.mp4",
+                "target_url": "real/rushes/street.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "bridge.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 25.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 100.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.95,
+                "subtitles": [
+                  "That is not what I heard"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "bridge.mp4",
+                "target_url": "real/rushes/bridge.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "trio.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 25.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 63.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.93,
+                "subtitles": [
+                  "Believe what you want"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "trio.mp4",
+                "target_url": "real/rushes/trio.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "robot.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 100.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.9,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "robot.mp4",
+                "target_url": "real/rushes/robot.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "office.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 125.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.76,
+                "subtitles": [
+                  "The train leaves at nine"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "office.mp4",
+                "target_url": "real/rushes/office.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "street.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 350.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 37.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.79,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "street.mp4",
+                "target_url": "real/rushes/street.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "street.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 425.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.83,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "street.mp4",
+                "target_url": "real/rushes/street.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "office.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 351.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 149.025
+              }
+            },
+            "effects": [
+              {
+                "OTIO_SCHEMA": "LinearTimeWarp.1",
+                "name": "speed",
+                "effect_name": "LinearTimeWarp",
+                "time_scalar": 1.987,
+                "metadata": {}
+              }
+            ],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.77,
+                "subtitles": [
+                  "Then we have no time"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "office.mp4",
+                "target_url": "real/rushes/office.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "bridge.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 199.525
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.6
+              }
+            },
+            "effects": [
+              {
+                "OTIO_SCHEMA": "LinearTimeWarp.1",
+                "name": "speed",
+                "effect_name": "LinearTimeWarp",
+                "time_scalar": 0.506,
+                "metadata": {}
+              }
+            ],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.91,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "bridge.mp4",
+                "target_url": "real/rushes/bridge.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "trio.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 200.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 100.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.96,
+                "subtitles": [
+                  "Take the long way home"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "trio.mp4",
+                "target_url": "real/rushes/trio.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "sniper.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 200.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 100.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.97,
+                "subtitles": [
+                  "Nobody follows us"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "sniper.mp4",
+                "target_url": "real/rushes/sniper.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "street.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 600.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 88.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.89,
+                "subtitles": [
+                  "Not tonight"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "street.mp4",
+                "target_url": "real/rushes/street.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          }
+        ],
+        "markers": [],
+        "effects": [],
+        "metadata": {},
+        "enabled": true,
+        "source_range": null
+      }
+    ],
+    "markers": [],
+    "effects": [],
+    "metadata": {},
+    "enabled": true,
+    "source_range": null
+  }
+}

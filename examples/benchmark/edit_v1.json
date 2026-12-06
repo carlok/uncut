@@ -1,0 +1,144 @@
+{
+  "final": {
+    "path": "bench/v1.mp4",
+    "duration": 36.04,
+    "fps": 25.0,
+    "width": 640,
+    "height": 360,
+    "has_audio": true
+  },
+  "rushes": [
+    "bench/rushes/R1.mp4",
+    "bench/rushes/R2.mp4",
+    "bench/rushes/R3.mp4",
+    "bench/rushes/R4.mp4",
+    "bench/rushes/R5.mp4"
+  ],
+  "segments": [
+    {
+      "index": 0,
+      "final_in": 0.0,
+      "final_out": 4.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R1.mp4",
+      "src_in": 1.96,
+      "src_out": 6.0,
+      "speed": 1.0,
+      "confidence": 0.97,
+      "samples": 16
+    },
+    {
+      "index": 1,
+      "final_in": 4.04,
+      "final_out": 7.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R2.mp4",
+      "src_in": 5.0,
+      "src_out": 8.0,
+      "speed": 1.0,
+      "confidence": 0.95,
+      "samples": 12
+    },
+    {
+      "index": 2,
+      "final_in": 7.04,
+      "final_out": 12.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R3.mp4",
+      "src_in": 1.0,
+      "src_out": 6.0,
+      "speed": 1.0,
+      "confidence": 0.96,
+      "samples": 20
+    },
+    {
+      "index": 3,
+      "final_in": 12.04,
+      "final_out": 15.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R1.mp4",
+      "src_in": 15.0,
+      "src_out": 18.0,
+      "speed": 1.0,
+      "confidence": 0.98,
+      "samples": 12
+    },
+    {
+      "index": 4,
+      "final_in": 15.04,
+      "final_out": 19.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R4.mp4",
+      "src_in": 8.0,
+      "src_out": 12.0,
+      "speed": 1.0,
+      "confidence": 0.92,
+      "samples": 16
+    },
+    {
+      "index": 5,
+      "final_in": 19.04,
+      "final_out": 22.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R5.mp4",
+      "src_in": 3.0,
+      "src_out": 6.0,
+      "speed": 1.0,
+      "confidence": 0.88,
+      "samples": 12
+    },
+    {
+      "index": 6,
+      "final_in": 22.04,
+      "final_out": 26.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R2.mp4",
+      "src_in": 18.0,
+      "src_out": 22.0,
+      "speed": 1.0,
+      "confidence": 0.95,
+      "samples": 16
+    },
+    {
+      "index": 7,
+      "final_in": 26.04,
+      "final_out": 29.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R3.mp4",
+      "src_in": 12.0,
+      "src_out": 15.0,
+      "speed": 1.0,
+      "confidence": 0.88,
+      "samples": 12
+    },
+    {
+      "index": 8,
+      "final_in": 29.04,
+      "final_out": 32.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R4.mp4",
+      "src_in": 20.0,
+      "src_out": 23.0,
+      "speed": 1.0,
+      "confidence": 0.92,
+      "samples": 12
+    },
+    {
+      "index": 9,
+      "final_in": 32.04,
+      "final_out": 36.04,
+      "kind": "matched",
+      "rush": "bench/rushes/R5.mp4",
+      "src_in": 14.0,
+      "src_out": 18.0,
+      "speed": 1.0,
+      "confidence": 0.88,
+      "samples": 16
+    }
+  ],
+  "subtitles": [],
+  "params": {
+    "sample_fps": 4.0,
+    "match_dist": 0.8
+  }
+}

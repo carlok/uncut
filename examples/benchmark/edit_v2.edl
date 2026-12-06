@@ -1,0 +1,38 @@
+TITLE: v2
+FCM: NON-DROP FRAME
+
+001  R1       B     C        00:00:01:24 00:00:06:00 00:00:00:00 00:00:04:01
+* FROM CLIP NAME: R1.mp4
+* CONFIDENCE: 0.96
+* SUBTITLE: Where were you last night
+002  R2       B     C        00:00:05:00 00:00:08:00 00:00:04:01 00:00:07:01
+* FROM CLIP NAME: R2.mp4
+* CONFIDENCE: 0.94
+* SUBTITLE: I was walking by the river
+003  R3       B     C        00:00:01:00 00:00:04:00 00:00:07:01 00:00:10:01
+* FROM CLIP NAME: R3.mp4
+* CONFIDENCE: 0.96
+* SUBTITLE: That is not what I heard
+004  R5       B     C        00:00:03:00 00:00:06:00 00:00:10:01 00:00:13:01
+* FROM CLIP NAME: R5.mp4
+* CONFIDENCE: 0.8
+* SUBTITLE: Believe what you want
+005  R4       B     C        00:00:08:00 00:00:12:00 00:00:13:01 00:00:17:01
+* FROM CLIP NAME: R4.mp4
+* CONFIDENCE: 0.92
+* SUBTITLE: The train leaves at nine
+006  R2       B     C        00:00:19:12 00:00:22:01 00:00:17:01 00:00:19:15
+* FROM CLIP NAME: R2.mp4
+* CONFIDENCE: 0.93
+* SUBTITLE: Then we have no time
+007  R3       B     C        00:00:12:00 00:00:15:00 00:00:19:15 00:00:22:15
+* FROM CLIP NAME: R3.mp4
+* CONFIDENCE: 0.69
+* SUBTITLE: Take the long way home
+008  R5       B     C        00:00:14:00 00:00:16:00 00:00:22:15 00:00:24:15
+* FROM CLIP NAME: R5.mp4
+* CONFIDENCE: 0.73
+009  R5       B     C        00:00:17:12 00:00:19:01 00:00:24:15 00:00:26:04
+* FROM CLIP NAME: R5.mp4
+* CONFIDENCE: 0.77
+* SUBTITLE: Nobody follows us

@@ -1,0 +1,258 @@
+{
+  "final": {
+    "path": "real/v2.mkv",
+    "duration": 44.52,
+    "fps": 25.0,
+    "width": 640,
+    "height": 268,
+    "has_audio": true
+  },
+  "rushes": [
+    "real/rushes/bridge.mp4",
+    "real/rushes/office.mp4",
+    "real/rushes/robot.mp4",
+    "real/rushes/sniper.mp4",
+    "real/rushes/street.mp4",
+    "real/rushes/trio.mp4"
+  ],
+  "segments": [
+    {
+      "index": 0,
+      "final_in": 0.0,
+      "final_out": 2.0,
+      "kind": "unmatched",
+      "note": "no rush frame resembles this part: title card, graphic, generated or reframed footage"
+    },
+    {
+      "index": 1,
+      "final_in": 2.0,
+      "final_out": 7.0,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 2.0,
+      "src_out": 7.0,
+      "speed": 1.0,
+      "confidence": 0.92,
+      "samples": 20
+    },
+    {
+      "index": 2,
+      "final_in": 7.0,
+      "final_out": 11.0,
+      "kind": "matched",
+      "rush": "real/rushes/bridge.mp4",
+      "src_in": 1.0,
+      "src_out": 5.0,
+      "speed": 1.0,
+      "confidence": 0.95,
+      "samples": 16
+    },
+    {
+      "index": 3,
+      "final_in": 11.0,
+      "final_out": 13.52,
+      "kind": "matched",
+      "rush": "real/rushes/trio.mp4",
+      "src_in": 1.0,
+      "src_out": 3.52,
+      "speed": 1.0,
+      "confidence": 0.93,
+      "samples": 10
+    },
+    {
+      "index": 4,
+      "final_in": 13.52,
+      "final_out": 17.52,
+      "kind": "matched",
+      "rush": "real/rushes/robot.mp4",
+      "src_in": 2.0,
+      "src_out": 6.0,
+      "speed": 1.0,
+      "confidence": 0.9,
+      "samples": 16
+    },
+    {
+      "index": 5,
+      "final_in": 17.52,
+      "final_out": 22.52,
+      "kind": "matched",
+      "rush": "real/rushes/office.mp4",
+      "src_in": 3.0,
+      "src_out": 8.0,
+      "speed": 1.0,
+      "confidence": 0.76,
+      "samples": 20
+    },
+    {
+      "index": 6,
+      "final_in": 22.52,
+      "final_out": 24.0,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 14.0,
+      "src_out": 15.48,
+      "speed": 1.0,
+      "confidence": 0.79,
+      "samples": 6
+    },
+    {
+      "index": 7,
+      "final_in": 24.0,
+      "final_out": 26.0,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 17.0,
+      "src_out": 19.0,
+      "speed": 1.0,
+      "confidence": 0.83,
+      "samples": 8
+    },
+    {
+      "index": 8,
+      "final_in": 26.0,
+      "final_out": 29.0,
+      "kind": "matched",
+      "rush": "real/rushes/office.mp4",
+      "src_in": 14.04,
+      "src_out": 20.0,
+      "speed": 1.987,
+      "confidence": 0.77,
+      "samples": 12
+    },
+    {
+      "index": 9,
+      "final_in": 29.0,
+      "final_out": 33.0,
+      "kind": "matched",
+      "rush": "real/rushes/bridge.mp4",
+      "src_in": 7.981,
+      "src_out": 10.004,
+      "speed": 0.506,
+      "confidence": 0.91,
+      "samples": 16
+    },
+    {
+      "index": 10,
+      "final_in": 33.0,
+      "final_out": 37.0,
+      "kind": "matched",
+      "rush": "real/rushes/trio.mp4",
+      "src_in": 8.0,
+      "src_out": 12.0,
+      "speed": 1.0,
+      "confidence": 0.96,
+      "samples": 16
+    },
+    {
+      "index": 11,
+      "final_in": 37.0,
+      "final_out": 41.0,
+      "kind": "matched",
+      "rush": "real/rushes/sniper.mp4",
+      "src_in": 8.0,
+      "src_out": 12.0,
+      "speed": 1.0,
+      "confidence": 0.97,
+      "samples": 16
+    },
+    {
+      "index": 12,
+      "final_in": 41.0,
+      "final_out": 44.52,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 24.0,
+      "src_out": 27.52,
+      "speed": 1.0,
+      "confidence": 0.89,
+      "samples": 14
+    }
+  ],
+  "subtitles": [
+    {
+      "start": 2.5,
+      "end": 5.0,
+      "text": "Where were you last night",
+      "segment": 1,
+      "rush": "real/rushes/street.mp4",
+      "src_start": 2.5,
+      "src_end": 5.0
+    },
+    {
+      "start": 5.5,
+      "end": 8.0,
+      "text": "I was walking by the river",
+      "segment": 1,
+      "rush": "real/rushes/street.mp4",
+      "src_start": 5.5,
+      "src_end": 8.0
+    },
+    {
+      "start": 8.5,
+      "end": 10.5,
+      "text": "That is not what I heard",
+      "segment": 2,
+      "rush": "real/rushes/bridge.mp4",
+      "src_start": 2.5,
+      "src_end": 4.5
+    },
+    {
+      "start": 12.0,
+      "end": 14.5,
+      "text": "Believe what you want",
+      "segment": 3,
+      "rush": "real/rushes/trio.mp4",
+      "src_start": 2.0,
+      "src_end": 4.5
+    },
+    {
+      "start": 18.0,
+      "end": 21.0,
+      "text": "The train leaves at nine",
+      "segment": 5,
+      "rush": "real/rushes/office.mp4",
+      "src_start": 3.48,
+      "src_end": 6.48
+    },
+    {
+      "start": 27.0,
+      "end": 29.0,
+      "text": "Then we have no time",
+      "segment": 8,
+      "rush": "real/rushes/office.mp4",
+      "src_start": 16.027,
+      "src_end": 20.001
+    },
+    {
+      "start": 33.5,
+      "end": 36.5,
+      "text": "Take the long way home",
+      "segment": 10,
+      "rush": "real/rushes/trio.mp4",
+      "src_start": 8.5,
+      "src_end": 11.5
+    },
+    {
+      "start": 38.0,
+      "end": 41.0,
+      "text": "Nobody follows us",
+      "segment": 11,
+      "rush": "real/rushes/sniper.mp4",
+      "src_start": 9.0,
+      "src_end": 12.0
+    },
+    {
+      "start": 42.0,
+      "end": 44.0,
+      "text": "Not tonight",
+      "segment": 12,
+      "rush": "real/rushes/street.mp4",
+      "src_start": 25.0,
+      "src_end": 27.0
+    }
+  ],
+  "params": {
+    "sample_fps": 4.0,
+    "match_dist": 0.8
+  }
+}

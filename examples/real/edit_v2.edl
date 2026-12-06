@@ -1,0 +1,53 @@
+TITLE: v2
+FCM: NON-DROP FRAME
+
+001  FINAL    B     C        00:00:00:00 00:00:02:00 00:00:00:00 00:00:02:00
+* FROM CLIP NAME: v2.mkv
+* UNMATCHED: no rush found for this part; it points at the export itself
+002  STREET   B     C        00:00:02:00 00:00:07:00 00:00:02:00 00:00:07:00
+* FROM CLIP NAME: street.mp4
+* CONFIDENCE: 0.92
+* SUBTITLE: Where were you last night
+* SUBTITLE: I was walking by the river
+003  BRIDGE   B     C        00:00:01:00 00:00:05:00 00:00:07:00 00:00:11:00
+* FROM CLIP NAME: bridge.mp4
+* CONFIDENCE: 0.95
+* SUBTITLE: That is not what I heard
+004  TRIO     B     C        00:00:01:00 00:00:03:13 00:00:11:00 00:00:13:13
+* FROM CLIP NAME: trio.mp4
+* CONFIDENCE: 0.93
+* SUBTITLE: Believe what you want
+005  ROBOT    B     C        00:00:02:00 00:00:06:00 00:00:13:13 00:00:17:13
+* FROM CLIP NAME: robot.mp4
+* CONFIDENCE: 0.9
+006  OFFICE   B     C        00:00:03:00 00:00:08:00 00:00:17:13 00:00:22:13
+* FROM CLIP NAME: office.mp4
+* CONFIDENCE: 0.76
+* SUBTITLE: The train leaves at nine
+007  STREET   B     C        00:00:14:00 00:00:15:12 00:00:22:13 00:00:24:00
+* FROM CLIP NAME: street.mp4
+* CONFIDENCE: 0.79
+008  STREET   B     C        00:00:17:00 00:00:19:00 00:00:24:00 00:00:26:00
+* FROM CLIP NAME: street.mp4
+* CONFIDENCE: 0.83
+009  OFFICE   B     C        00:00:14:01 00:00:20:00 00:00:26:00 00:00:29:00
+M2   OFFICE   049.7                00:00:14:01
+* FROM CLIP NAME: office.mp4
+* CONFIDENCE: 0.77
+* SUBTITLE: Then we have no time
+010  BRIDGE   B     C        00:00:08:00 00:00:10:00 00:00:29:00 00:00:33:00
+M2   BRIDGE   012.7                00:00:08:00
+* FROM CLIP NAME: bridge.mp4
+* CONFIDENCE: 0.91
+011  TRIO     B     C        00:00:08:00 00:00:12:00 00:00:33:00 00:00:37:00
+* FROM CLIP NAME: trio.mp4
+* CONFIDENCE: 0.96
+* SUBTITLE: Take the long way home
+012  SNIPER   B     C        00:00:08:00 00:00:12:00 00:00:37:00 00:00:41:00
+* FROM CLIP NAME: sniper.mp4
+* CONFIDENCE: 0.97
+* SUBTITLE: Nobody follows us
+013  STREET   B     C        00:00:24:00 00:00:27:13 00:00:41:00 00:00:44:13
+* FROM CLIP NAME: street.mp4
+* CONFIDENCE: 0.89
+* SUBTITLE: Not tonight

@@ -1,0 +1,188 @@
+{
+  "final": {
+    "path": "real/v1.mp4",
+    "duration": 55.5,
+    "fps": 24.0,
+    "width": 1280,
+    "height": 534,
+    "has_audio": true
+  },
+  "rushes": [
+    "real/rushes/bridge.mp4",
+    "real/rushes/office.mp4",
+    "real/rushes/robot.mp4",
+    "real/rushes/sniper.mp4",
+    "real/rushes/street.mp4",
+    "real/rushes/trio.mp4"
+  ],
+  "segments": [
+    {
+      "index": 0,
+      "final_in": 0.0,
+      "final_out": 2.0,
+      "kind": "unmatched",
+      "note": "no rush frame resembles this part: title card, graphic, generated or reframed footage"
+    },
+    {
+      "index": 1,
+      "final_in": 2.0,
+      "final_out": 7.0,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 2.0,
+      "src_out": 7.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 20
+    },
+    {
+      "index": 2,
+      "final_in": 7.0,
+      "final_out": 11.0,
+      "kind": "matched",
+      "rush": "real/rushes/bridge.mp4",
+      "src_in": 1.0,
+      "src_out": 5.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 3,
+      "final_in": 11.0,
+      "final_out": 14.5,
+      "kind": "matched",
+      "rush": "real/rushes/trio.mp4",
+      "src_in": 0.5,
+      "src_out": 4.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 14
+    },
+    {
+      "index": 4,
+      "final_in": 14.5,
+      "final_out": 19.5,
+      "kind": "matched",
+      "rush": "real/rushes/office.mp4",
+      "src_in": 3.0,
+      "src_out": 8.0,
+      "speed": 1.0,
+      "confidence": 0.99,
+      "samples": 20
+    },
+    {
+      "index": 5,
+      "final_in": 19.5,
+      "final_out": 23.5,
+      "kind": "matched",
+      "rush": "real/rushes/robot.mp4",
+      "src_in": 2.0,
+      "src_out": 6.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 6,
+      "final_in": 23.5,
+      "final_out": 27.5,
+      "kind": "matched",
+      "rush": "real/rushes/sniper.mp4",
+      "src_in": 1.0,
+      "src_out": 5.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 7,
+      "final_in": 27.5,
+      "final_out": 31.5,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 14.0,
+      "src_out": 18.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 8,
+      "final_in": 31.5,
+      "final_out": 34.5,
+      "kind": "matched",
+      "rush": "real/rushes/office.mp4",
+      "src_in": 14.0,
+      "src_out": 20.0,
+      "speed": 2.0,
+      "confidence": 0.86,
+      "samples": 12
+    },
+    {
+      "index": 9,
+      "final_in": 34.5,
+      "final_out": 38.5,
+      "kind": "matched",
+      "rush": "real/rushes/bridge.mp4",
+      "src_in": 7.981,
+      "src_out": 9.962,
+      "speed": 0.495,
+      "confidence": 0.94,
+      "samples": 16
+    },
+    {
+      "index": 10,
+      "final_in": 38.5,
+      "final_out": 42.5,
+      "kind": "matched",
+      "rush": "real/rushes/trio.mp4",
+      "src_in": 8.0,
+      "src_out": 12.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 11,
+      "final_in": 42.5,
+      "final_out": 46.5,
+      "kind": "matched",
+      "rush": "real/rushes/robot.mp4",
+      "src_in": 9.0,
+      "src_out": 13.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 12,
+      "final_in": 46.5,
+      "final_out": 50.5,
+      "kind": "matched",
+      "rush": "real/rushes/sniper.mp4",
+      "src_in": 8.0,
+      "src_out": 12.0,
+      "speed": 1.0,
+      "confidence": 1.0,
+      "samples": 16
+    },
+    {
+      "index": 13,
+      "final_in": 50.5,
+      "final_out": 55.5,
+      "kind": "matched",
+      "rush": "real/rushes/street.mp4",
+      "src_in": 24.0,
+      "src_out": 29.0,
+      "speed": 1.0,
+      "confidence": 0.99,
+      "samples": 20
+    }
+  ],
+  "subtitles": [],
+  "params": {
+    "sample_fps": 4.0,
+    "match_dist": 0.8
+  }
+}

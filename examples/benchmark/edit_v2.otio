@@ -1,0 +1,389 @@
+{
+  "OTIO_SCHEMA": "Timeline.1",
+  "name": "v2.mkv",
+  "global_start_time": null,
+  "metadata": {
+    "generator": "uncut"
+  },
+  "tracks": {
+    "OTIO_SCHEMA": "Stack.1",
+    "name": "tracks",
+    "children": [
+      {
+        "OTIO_SCHEMA": "Track.1",
+        "name": "V1",
+        "kind": "Video",
+        "children": [
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R1.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 49.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 101.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.96,
+                "subtitles": [
+                  "Where were you last night"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R1.mp4",
+                "target_url": "bench/rushes/R1.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R2.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 125.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.94,
+                "subtitles": [
+                  "I was walking by the river"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R2.mp4",
+                "target_url": "bench/rushes/R2.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R3.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 25.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.96,
+                "subtitles": [
+                  "That is not what I heard"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R3.mp4",
+                "target_url": "bench/rushes/R3.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R5.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.8,
+                "subtitles": [
+                  "Believe what you want"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R5.mp4",
+                "target_url": "bench/rushes/R5.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R4.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 200.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 100.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.92,
+                "subtitles": [
+                  "The train leaves at nine"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R4.mp4",
+                "target_url": "bench/rushes/R4.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R2.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 487.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 64.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.93,
+                "subtitles": [
+                  "Then we have no time"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R2.mp4",
+                "target_url": "bench/rushes/R2.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R3.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 300.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 75.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.69,
+                "subtitles": [
+                  "Take the long way home"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R3.mp4",
+                "target_url": "bench/rushes/R3.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R5.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 350.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 50.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.73,
+                "subtitles": []
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R5.mp4",
+                "target_url": "bench/rushes/R5.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          },
+          {
+            "OTIO_SCHEMA": "Clip.2",
+            "name": "R5.mp4",
+            "source_range": {
+              "OTIO_SCHEMA": "TimeRange.1",
+              "start_time": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 437.0
+              },
+              "duration": {
+                "OTIO_SCHEMA": "RationalTime.1",
+                "rate": 25.0,
+                "value": 39.0
+              }
+            },
+            "effects": [],
+            "markers": [],
+            "enabled": true,
+            "metadata": {
+              "uncut": {
+                "kind": "matched",
+                "confidence": 0.77,
+                "subtitles": [
+                  "Nobody follows us"
+                ]
+              }
+            },
+            "media_references": {
+              "DEFAULT_MEDIA": {
+                "OTIO_SCHEMA": "ExternalReference.1",
+                "name": "R5.mp4",
+                "target_url": "bench/rushes/R5.mp4",
+                "available_range": null,
+                "available_image_bounds": null,
+                "metadata": {}
+              }
+            },
+            "active_media_reference_key": "DEFAULT_MEDIA"
+          }
+        ],
+        "markers": [],
+        "effects": [],
+        "metadata": {},
+        "enabled": true,
+        "source_range": null
+      }
+    ],
+    "markers": [],
+    "effects": [],
+    "metadata": {},
+    "enabled": true,
+    "source_range": null
+  }
+}
