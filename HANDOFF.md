@@ -5,7 +5,8 @@ noise (embedded or burned subtitles, watermark, lower resolution, heavy compress
 (cuts, drops, trims, swaps). Output: edit.json/md, EDL (CMX3600), OTIO, rebuild + SSIM verify, diff of two edits.
 
 State: working. Tested on synthetic data (`python -m unittest tests.test_roundtrip tests.test_benchmark`, about 2
-minutes, needs ffmpeg with drawtext; the Homebrew ffmpeg on the dev machine has none, so these two cannot run there)
+minutes, needs ffmpeg with drawtext; the Homebrew ffmpeg on the dev machine has none, so run them in the container:
+`docker build --target test -t uncut-test . && docker run --rm uncut-test`, which passes)
 and on six shots of one live-action film (`tests/make_real.py`, `tests/test_real.py`, results in `examples/real/`;
 12/12 clips of the messed-up export recovered; needs ImageMagick, not drawtext). Published at github.com/carlok/uncut.
 The benchmark film is not in the repo; the README links to it.
@@ -25,14 +26,19 @@ Known weak spots / next steps, in priority order:
    the recovered edit scores below the true plan (0.88 vs 0.90). Snapping speed to a nearby round value, or refining
    the in-point of a speed segment against pixels, should close it.
 1b. `verify` exits 1 on a perfect reconstruction of a degraded export: the true plan scores 0.85 and 0.80 on two
-   segments too (`tests/oracle_check.py`). Likely causes, not yet isolated: colour grade, watermark, mid-screen caption,
-   25 vs 24 fps resampling. Options: compare with luma and contrast normalised as the matcher does, or report the
-   score relative to an oracle-style ceiling.
-1c. The container `test` target (Debian ffmpeg 7.1.6, `docker build --target test`) passes every matching assertion of
-   test_roundtrip and test_benchmark but fails the last one, SSIM > 0.9 per segment: 0.88-0.93 and 0.51-0.98, the two
-   lowest on rush R5 (fine pattern). Spot-checked frames line up, so it looks like a verify/SSIM problem, same family
-   as 1b. Not isolated: run the oracle control on the synthetic benchmark, and find what changed from the first run
-   (0.94-0.99). Do not loosen the tests until that is known.
+   segments too (`tests/oracle_check.py`). Timing is ruled out (clean-strip SSIM peaks at zero offset on every
+   segment). Left: the colour grade (`render` does not redo it) and crf 34, not separated. Options: compare with luma
+   and contrast normalised as the matcher does, or report the score relative to an oracle-style ceiling.
+1c. Synthetic tests in the container: fixed, all pass. Three faults had made the SSIM > 0.9 check fail (0.51-0.93):
+   R5 (`sierpinski`) had a random seed, now `seed=1`; `probe` trusted a container frame rate of 24.92 for a 25 fps
+   export with two timestamp holes (now snapped to a standard rate, duration from the last packet); `render` did not
+   produce a clean frame grid and `verify` re-zeroed each stream (both rewritten, see core.py). Open from it:
+   (i) R5 seed=2 still fails: the last clip (R5 17.5-19.0) is matched to R5 9.6-11.1, the carpet is self-similar and
+   the 32x18 fingerprint cannot tell the stretches apart (seeds 1 and 3 pass); change `seed=1` in
+   tests/make_benchmark.py to reproduce. A check that the matched pixels agree, or a second candidate, would catch it.
+   (ii) Next to a hole in the export's timestamps the boundary can land one frame late (24.68 for a cut measured at
+   24.64), enough to cost SSIM 0.1 on R5; unmatched-segment seeks into an mkv hang ffmpeg 7.1.6 when joined with the
+   concat filter in one graph, which is why `render` runs one ffmpeg per part.
 2. Audio fingerprint matching (subtitles never touch audio; fixes static/dark shots). Needs numpy or a Goertzel bank.
 3. Auto-detect letterbox bars / aspect change, and optional --crop; mask subtitle regions that are not at the bottom.
 4. EDL source timecode offset for rushes with camera start timecode; export of colour/titles is out of scope.

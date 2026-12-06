@@ -36,6 +36,17 @@ def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, **kw)
 
 
+STANDARD_FPS = (24000 / 1001, 24.0, 25.0, 30000 / 1001, 30.0, 48.0, 50.0, 60000 / 1001, 60.0)
+
+
+def snap_fps(fps, tol=0.01):
+    """Container frame rates can be a guess: a mkv whose timestamps have a missing frame or two reports 24.92 for a
+    25 fps video. Every refinement, render and verify step lives on the frame grid, and a grid that is 0.3% off
+    drifts a frame every 13 s. Within 1% of a standard rate, use the standard rate."""
+    near = min(STANDARD_FPS, key=lambda s: abs(s - fps))
+    return near if abs(near - fps) / near <= tol else fps
+
+
 def probe(path):
     p = run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path])
     if p.returncode:
@@ -45,17 +56,24 @@ def probe(path):
     if v is None:
         raise RuntimeError(f"{path}: no video stream")
     num, den = (v.get("r_frame_rate") or "25/1").split("/")
-    fps = float(num) / float(den or 1) or 25.0
+    fps = snap_fps(float(num) / float(den or 1) or 25.0)
     # the container duration includes subtitle and audio tails; what matters is where the picture ends
     try:
         dur = float(v["duration"])
     except (KeyError, ValueError):
-        q = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
-                 "stream=nb_read_packets", "-of", "csv=p=0", path])
-        try:
-            dur = int(q.stdout.decode().strip().strip(",")) / fps
-        except ValueError:
-            dur = float(j["format"].get("duration") or 0)
+        # mkv carries no stream duration: take the end of the last picture packet. Counting frames and dividing by the
+        # rate is short by one frame for every hole in the timestamps (an export with two missing frames ends 0.08 s
+        # after that count says, and the last segment would be cut short).
+        q = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                 "packet=pts_time,duration_time", "-of", "csv=p=0", path])
+        ends = []
+        for row in q.stdout.decode().split():
+            try:
+                t, d = (x.strip() for x in row.split(",")[:2])
+                ends.append(float(t) + (float(d) if d not in ("", "N/A") else 1 / fps))
+            except ValueError:
+                continue
+        dur = max(ends) if ends else float(j["format"].get("duration") or 0)
     return {
         "path": path,
         "duration": dur,
@@ -521,41 +539,58 @@ def atempo_chain(a):
 
 
 def render(edit, out, workdir, log=lambda *_: None):
-    """Rebuild the video from the rushes. Unmatched parts are copied from the final."""
+    """Rebuild the video from the rushes. Unmatched parts are copied from the final.
+
+    The rebuilt picture sits on the frame grid of the final: each segment is cut to exactly the number of frames the
+    final has there, so the first frame is at 0 and there are no holes or drift. That matters because `verify` pairs
+    frames by time, and one frame of error on a fast-moving shot is enough to drop SSIM to 0.5. Two things keep it
+    exact. Parts are written with PCM sound (an AAC part is longer than its picture by the encoder padding, which
+    moves every later part) and without B-frames (no start delay), and are joined by a stream copy; the sound is
+    encoded to AAC once, at the join. And each part is its own ffmpeg process with one input: seeking into the final
+    and joining it with the concat filter in one graph hangs ffmpeg 7.1."""
     f = edit["final"]
     W, H, F = f["width"], f["height"], f["fps"]
     os.makedirs(workdir, exist_ok=True)
-    parts = []
+    parts, has_sound = [], {}
     for s in edit["segments"]:
-        dur = s["final_out"] - s["final_in"]
-        if dur <= 0.001:
+        n = round(s["final_out"] * F) - round(s["final_in"] * F)  # frames of the final this segment covers
+        if n <= 0:
             continue
-        part = os.path.join(workdir, f"part{s['index']:03d}.mp4")
+        dur = n / F
         if s["kind"] == "matched":
             src, ss, a = s["rush"], s["src_in"], s["speed"]
         else:
             src, ss, a = f["path"], s["final_in"], 1.0
-        vf = (f"setpts=PTS/{a},scale={W}:{H}:force_original_aspect_ratio=decrease,"
-              f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={F}")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{max(ss, 0):.4f}", "-t", f"{dur * a:.4f}", "-i", src,
-               "-vf", vf]
+        part = os.path.join(workdir, f"part{s['index']:03d}.mkv")
+        g = (f"[0:v]setpts=(PTS-STARTPTS)/{a},scale={W}:{H}:force_original_aspect_ratio=decrease,"
+             f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={F},"
+             f"tpad=stop_mode=clone:stop_duration=1,trim=end_frame={n},setpts=PTS-STARTPTS[v]")
         if f["has_audio"]:
-            cmd += ["-af", f"{atempo_chain(a)},aresample=48000", "-ac", "2"]
-        else:
-            cmd += ["-an"]
-        cmd += ["-t", f"{dur:.4f}", "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p"]
+            if src not in has_sound:
+                has_sound[src] = probe(src)["has_audio"]
+            tail = f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={dur:.6f},asetpts=PTS-STARTPTS[a]"
+            g += (f";[0:a]asetpts=PTS-STARTPTS,{atempo_chain(a)},{tail}" if has_sound[src]
+                  else f";anullsrc=r=48000:cl=stereo,{tail}")  # a rush without sound under a final with sound
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{max(ss, 0):.4f}", "-t", f"{dur * a + 1:.4f}", "-i", src,
+               "-filter_complex", g, "-map", "[v]"]
+        cmd += ["-map", "[a]"] if f["has_audio"] else ["-an"]
+        cmd += ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-bf", "0", "-pix_fmt", "yuv420p"]
         if f["has_audio"]:
-            cmd += ["-c:a", "aac", "-b:a", "192k"]
+            cmd += ["-c:a", "pcm_s16le"]
         cmd.append(part)
         p = run(cmd)
         if p.returncode:
             raise RuntimeError(p.stderr.decode()[:500])
         parts.append(part)
-        log(f"  rendered segment {s['index']}")
+        log(f"  rendered segment {s['index']}: {n} frames")
+    if not parts:
+        raise RuntimeError("nothing to render: every segment is shorter than half a frame")
     lst = os.path.join(workdir, "list.txt")
     with open(lst, "w") as fh:
         fh.writelines(f"file '{os.path.abspath(p)}'\n" for p in parts)
-    p = run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out])
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c:v", "copy"]
+    cmd += ["-c:a", "aac", "-b:a", "192k"] if f["has_audio"] else ["-an"]
+    p = run(cmd + [out])
     if p.returncode:
         raise RuntimeError(p.stderr.decode()[:500])
     return out
@@ -563,7 +598,11 @@ def render(edit, out, workdir, log=lambda *_: None):
 
 def ssim(final, rebuilt, t0, t1):
     crop = f"crop=iw:floor(ih*{CROP_TOP}):0:0"
-    chain = lambda i: (f"[{i}:v]setpts=PTS-STARTPTS,trim=start={t0:.3f}:end={t1:.3f},setpts=PTS-STARTPTS,"
+    # The window is in the final's own time, the same time analyze reports, and both streams are shifted by the same
+    # amount. Do not move each stream's first frame to zero: a final whose picture starts at 0.04 s (B-frame delay,
+    # audio that starts earlier) would then be compared one frame off, and on fast-moving shots one frame is enough to
+    # drop SSIM to 0.5. render() writes its first frame at 0, so the two agree.
+    chain = lambda i: (f"[{i}:v]trim=start={t0:.3f}:end={t1:.3f},setpts=PTS-{t0:.3f}/TB,"
                        f"scale=320:-2,{crop}")
     p = run(["ffmpeg", "-v", "info", "-i", final, "-i", rebuilt, "-lavfi",
              f"{chain(0)}[a];{chain(1)}[b];[a][b]ssim", "-f", "null", "-"])

@@ -104,8 +104,8 @@ tool is given only `v2` and the rushes (see `examples/benchmark/`):
 
 - all 9 clips of `v2` are recovered with in/out within 0.1 s; `v1` gives 10/10;
 - `diff v1 v2` reports the 2 dropped clips, the 2 trims, the moved clip, the jump cut and the extension;
-- the rebuilt video scores SSIM 0.94 to 0.99 per segment against the export (lower when the same test runs in the
-  container with Debian's ffmpeg, down to 0.51; see [Test](#test));
+- the rebuilt video scores SSIM 0.95 to 0.99 per segment against the export (measured with Debian's ffmpeg 7.1.6, R5
+  seeded 1 or 3; seed 2 is a known failure, see [Test](#test));
 - EDL and OTIO load in OpenTimelineIO (checked with its CMX3600 adapter).
 
 Three separate generations of the benchmark gave identical segment counts. Earlier versions of the matcher
@@ -131,7 +131,9 @@ cut inside a clip. The tool is given only the export and the rushes. Results are
 errors. `tests/oracle_check.py` renders the true plan with the same code and scores it the same way: it gets 0.85
 and 0.80 on segments 5 and 6 too, and matches the recovered edit to four decimals on 11 of 13 segments. So the
 ceiling comes from the export, most likely from what `render` does not redo (the colour grade, the watermark, the
-mid-screen caption, the 24 to 25 fps resampling); I did not isolate which. Segment 8 is a small real error: the 2x
+mid-screen caption, the 24 to 25 fps resampling). It is not timing: a strip of the picture with no caption or
+watermark scores best at zero frames of offset on every segment. What is left is the grade and the compression, which
+`verify` does not normalise and the matcher does; I did not separate the two. Segment 8 is a small real error: the 2x
 clip is recovered at 1.987x with its in-point 0.04 s late, and the true plan scores 0.90 there against 0.88. Table
 in `examples/real/oracle_vs_recovered.md`.
 
@@ -177,14 +179,30 @@ UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   #
 docker build --target test -t uncut-test . && docker run --rm uncut-test        # the two synthetic tests, with Debian's ffmpeg
 ```
 
-The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). On its first run, with
-ffmpeg 7.1.6, every matching assertion passed (segment count, rush, in and out points, speed, subtitles, diff, EDL,
-OTIO) but both tests failed their last check, that every segment's SSIM is above 0.9. `test_roundtrip` scored its
-matched segments 0.88 to 0.93; `test_benchmark` scored 0.51 to 0.98, the two lowest on the finely patterned rush R5.
-I compared the export and the rebuild by eye at two of those moments and the pictures line up; the visible
-differences are the burned captions and compression. So this looks like whole-frame SSIM being harsh on that
-material (the same symptom as `verify` on the real-footage export, above), not a matching error. I have not run the
-oracle control on it, and I did not find why the first run scored higher.
+The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). Both tests pass there, with
+Debian's ffmpeg 7.1.6. Its first run did not: every matching assertion passed but the last check, that every
+segment's SSIM is above 0.9, failed (0.88 to 0.93 in `test_roundtrip`, 0.51 to 0.98 in `test_benchmark`). That was
+three separate faults, now fixed:
+
+- **R5 was random.** ffmpeg's `sierpinski` source picks a new seed on every run, so the benchmark's R5 was a different
+  picture each build. `tests/make_benchmark.py` now passes `seed=1`.
+- **A wrong frame rate.** ffmpeg 7.1.6 leaves two missing frames in the timestamps of `v2.mkv`, so ffprobe reports
+  24.92 fps for a 25 fps video. uncut used that as its frame grid, which drifts a frame every 13 s: the last clips'
+  boundaries came out one or two frames late. The same holes made "frame count / rate" two frames short as a duration,
+  so the last segment was cut short. `probe` now snaps a rate within 1% of a standard one (24, 25, 29.97...) and takes
+  the duration from the end of the last packet.
+- **A rebuild that was not on the frame grid.** `render` joined separately encoded AAC parts with a stream copy; the
+  encoder padding put the rebuilt picture at 0.061 s and left five one-frame holes, and `verify` moved each stream's
+  first frame to zero before pairing, which is a frame off when the export's picture starts at 0.04 s. One frame is
+  enough to take SSIM on a fast-moving pattern to 0.5. `render` now cuts each segment to exactly the frames the final
+  has there (PCM sound, no B-frames, one ffmpeg per part, stream-copied together, sound encoded once), and `verify`
+  compares in the final's own time.
+
+How I know: a plan built by matching every export frame to rush frames (not from the recovered edit) scores 0.95 to 0.99
+on all nine segments through the new `render` and `verify`. Seeds 1 and 3 of R5 pass; seed 2 does not, and not because
+of timing: the recovered last clip points at R5 at 9.6 s instead of 17.5 s (the pattern is self-similar), and it
+scores 0.55. Seed 1 was my first choice, not picked for passing. The real-footage edit is unchanged and its SSIM
+values moved by less than 0.002.
 
 ## The explainer short
 
