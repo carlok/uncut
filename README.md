@@ -188,9 +188,11 @@ oracle control on it, and I did not find why the first run scored higher.
 
 ## The explainer short
 
-[docs/make_short.py](docs/make_short.py) builds a 57 s vertical video that explains the tool, from a benchmark run;
-[docs/short.md](docs/short.md) has the storyboard and the text to upload with it. The video itself is not in the
-repository.
+[docs/make_short.py](docs/make_short.py) builds a narrated vertical video, 2 min 54 s, that explains the theory step
+by step (fingerprint, shortlist, best path through time, cuts and speeds, outputs, rebuild and check), with animated
+diagrams drawn from a real benchmark run. The voice is synthetic: Kokoro-82M (hexgrad, Apache-2.0), voice
+`am_michael`. [docs/short.md](docs/short.md) has the build steps, the storyboard and the text to upload with it. The
+video itself is not in the repository. The GitHub mark in it is from Octicons (MIT, licence in `docs/assets`).
 
 ## Licence
 

@@ -10,7 +10,8 @@ and on six shots of one live-action film (`tests/make_real.py`, `tests/test_real
 12/12 clips of the messed-up export recovered; needs ImageMagick, not drawtext). Published at github.com/carlok/uncut.
 The benchmark film is not in the repo; the README links to it.
 Also in the repo: a Dockerfile (works with Docker and Podman, both checked), mermaid diagrams in the README, and
-docs/make_short.py, which builds a 57 s vertical explainer from a benchmark run (the video is git-ignored, only the
+docs/make_short.py, which builds a 2 min 54 s narrated vertical explainer (Kokoro am_michael, as in the blindhex
+project; needs espeak-ng and the kokoro package, see docs/short.md) from a benchmark run (the video is git-ignored, only the
 script and docs/short.md are published). GitHub topics are set on the repo.
 
 Matcher (uncut/core.py): 32x18 gray fingerprint of top 78% of frame -> hash shortlist -> normalised pixel L1 ->
