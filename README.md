@@ -79,7 +79,7 @@ degraded and re-cut export, with the answer known in advance.
 5. Read the embedded subtitle stream and map each cue to rush and source time.
 
 ```mermaid
-flowchart LR
+flowchart TD
     F["final video"] --> FP1["fingerprint<br/>32x18 gray, top 78%"]
     R["rushes"] --> FP2["fingerprint<br/>+ difference hash"]
     FP1 --> M["shortlist by hash,<br/>compare pixels without<br/>brightness and contrast"]
