@@ -132,3 +132,8 @@ from the film, under the same licence.
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # needs ImageMagick, not drawtext; about 1 minute
 ```
+
+## Licence
+
+The code is MIT, see `LICENSE`. The film used for the real-footage benchmark, and the frames from it in
+`examples/real/compare.jpg`, stay under their own licence, CC-BY 3.0 (see above).

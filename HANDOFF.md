@@ -28,7 +28,7 @@ Known weak spots / next steps, in priority order:
 3. Auto-detect letterbox bars / aspect change, and optional --crop; mask subtitle regions that are not at the bottom.
 4. EDL source timecode offset for rushes with camera start timecode; export of colour/titles is out of scope.
 5. Speed: matching is brute force (export samples x all rush frames); add an index if rushes are hours long.
-6. Licence: none chosen yet, so the public repo is all rights reserved until one is added.
+6. Licence: MIT, added after publishing (see LICENSE). The benchmark film stays CC-BY 3.0.
 
 Benchmark scratch dirs (bench, bench2, dbg*) lived in the session scratchpad and are not in the zip; regenerate with
 `python tests/make_benchmark.py DIR` then `python tests/score.py DIR`.
