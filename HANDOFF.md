@@ -14,6 +14,9 @@ Also in the repo: a Dockerfile (works with Docker and Podman, both checked), mer
 docs/make_short.py, which builds a 2 min 54 s narrated vertical explainer (Kokoro am_michael, as in the blindhex
 project; needs espeak-ng and the kokoro package, see docs/short.md) from a benchmark run (the video is git-ignored, only the
 script and docs/short.md are published). GitHub topics are set on the repo.
+Repo hygiene: CONTRIBUTING, SECURITY (private vulnerability reporting), CODE_OF_CONDUCT, issue forms, PR template,
+CITATION.cff, Dependabot (actions, Docker base image), and `.github/workflows/ci.yml` (compile and CLI start on Python
+3.10, 3.12, 3.14; the container tests). Actions are pinned by commit SHA; Dependabot keeps them current.
 
 Matcher (uncut/core.py): 32x18 gray fingerprint of top 78% of frame -> hash shortlist -> normalised pixel L1 ->
 Viterbi over time (jump cost, step-change cost, back-projected candidates) -> runs -> ramp merge -> source check at

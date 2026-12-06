@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use uncut, please cite it as below. The demo footage, Tears of Steel, is (c) Blender Foundation | mango.blender.org, CC-BY 3.0, and is not part of this repository."
+title: "uncut: recover the edit of a finished video from its rushes"
+type: software
+authors:
+  - family-names: Perassi
+    given-names: Carlo
+repository-code: "https://github.com/carlok/uncut"
+license: MIT
+abstract: >-
+  Given a finished video and the folder of raw footage, uncut works out which rush each part came from, the exact in
+  and out points, speed changes and subtitle placement, exports an EDL and OpenTimelineIO, and verifies the result by
+  rebuilding the video and scoring each segment with SSIM. Standard-library Python and ffmpeg.
+keywords:
+  - video editing
+  - EDL
+  - OpenTimelineIO
+  - ffmpeg
+  - video fingerprinting

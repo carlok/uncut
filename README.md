@@ -1,5 +1,8 @@
 # uncut
 
+[![CI](https://github.com/carlok/uncut/actions/workflows/ci.yml/badge.svg)](https://github.com/carlok/uncut/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 Recover the edit of a finished video. Give it the final file and the folder of raw footage; it works out which
 rush each part came from, the exact in/out points, speed changes, which parts it could not trace, and, if the
 final has an embedded subtitle track, where each subtitle line sits in the source footage.
@@ -223,6 +226,12 @@ by step (fingerprint, shortlist, best path through time, cuts and speeds, output
 diagrams drawn from a real benchmark run. The voice is synthetic: Kokoro-82M (hexgrad, Apache-2.0), voice
 `am_michael`. [docs/short.md](docs/short.md) has the build steps, the storyboard and the text to upload with it. The
 video itself is not in the repository. The GitHub mark in it is from Octicons (MIT, licence in `docs/assets`).
+
+## Contributing
+
+Bug reports and footage that fails are the most useful thing. [CONTRIBUTING.md](CONTRIBUTING.md) says what to include
+and how to run the tests; [SECURITY.md](SECURITY.md) says how to report a vulnerability privately; everyone taking part
+follows the [code of conduct](CODE_OF_CONDUCT.md). CI runs the container tests on every push and pull request.
 
 ## Licence
 

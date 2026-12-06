@@ -1,0 +1,42 @@
+name: Bug report
+description: uncut gave a wrong match, crashed, or a check failed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For a security problem use the Security tab instead, see SECURITY.md.
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and result
+      description: What you ran, what you expected, what happened. Paste the error or the wrong rows of `edit.md`.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: footage
+    attributes:
+      label: The footage
+      description: What the rush and the export are (camera original, screen recording, a render from an editor), their lengths and frame rates, and what is in the shot if it is hard to tell apart (locked off, a dissolve, a fractal).
+    validations:
+      required: true
+  - type: input
+    id: ffmpeg
+    attributes:
+      label: ffmpeg version
+      description: First line of `ffmpeg -version`. Builds differ in frame timestamps.
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version and system
+      placeholder: "3.12.4, macOS 15 / Debian 12 / the container"
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: uncut commit
+      description: "`git rev-parse --short HEAD`"
