@@ -565,16 +565,76 @@ def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log, mapp
                   for t, tr in zip(r.ts, r.tr)]
 
 
-def source_range(final, rush_path, t0, t1, a, b, ffps):
+ROUND_SPEEDS = (0.25, 0.5, 1.5, 2.0, 3.0, 4.0)
+
+
+def best_alignment(fin, rush_path, rate, t0, s_in, ffps, margin=0.2):
+    """How well the pixels agree with source = start + rate * (final - t0), for the best start within `margin` seconds
+    of s_in: (score, start) or None. A retimed line falls between rush frames, so starts are tried an eighth and three
+    eighths of a frame either side of each frame. Those never put a sample exactly halfway between two rush frames,
+    where rounding noise, not the footage, would decide which one it is compared with."""
+    grid, reach = round(s_in * ffps), round(margin * ffps)
+    first = max(grid - reach - 2, 0)
+    r0 = first / ffps
+    rh = frame_pixels(rush_path, r0, rate * (fin[-1][0] - t0) + 2 * margin + 0.3, ffps)
+    pixels, dist, tries = {}, {}, []
+    for shift in range(-reach, reach + 1):
+        for eighths in (-3, -1, 1, 3):
+            start = (grid + shift + eighths / 8) / ffps
+            ds = []
+            for k, (t, p) in enumerate(fin):
+                i = round((start + rate * (t - t0) - r0) * ffps)
+                if 0 <= i < len(rh):
+                    if (k, i) not in dist:
+                        if i not in pixels:
+                            pixels[i] = nrm(rh[i][1])
+                        dist[k, i] = l1(p, pixels[i])
+                    ds.append(dist[k, i])
+            if len(ds) >= 0.8 * len(fin):
+                tries.append((sum(ds) / len(ds), start))
+    if not tries:
+        return None
+    score = min(x for x, _ in tries)
+    starts = sorted(at for x, at in tries if x <= score + 1e-12)  # neighbouring starts often pick the same frames
+    return score, (starts[(len(starts) - 1) // 2] + starts[len(starts) // 2]) / 2
+
+
+def snap_speed(final, rush, t0, t1, s_in, s_out, speed, ffps):
+    """A retimed clip was almost always set to a round speed in the editor, and the two refined edges give it a little
+    off (1.987 for 2x). Return (source in, source out, speed) at the round speed if the whole segment's pixels agree
+    at least as well with it, else what came in. Nothing moves by more than a few frames."""
+    unchanged = (s_in, s_out, speed)
+    dur = t1 - t0
+    r = min(ROUND_SPEEDS, key=lambda x: abs(x - speed))
+    if r == speed or dur < 1.0 or abs(r - speed) > 0.03 * r or abs(r - speed) * dur > 0.15:
+        return unchanged
+    frames = frame_pixels(final, t0 + 1 / ffps, dur - 2 / ffps, ffps)  # a frame in from each cut
+    fin = [(t, nrm(px)) for t, px in frames[::max(1, len(frames) // 40)]]
+    if len(fin) < 2:
+        return unchanged
+    src_mid = (s_in + s_out) / 2  # both rates pivot on the middle of the segment
+    fitted = best_alignment(fin, rush["path"], speed, t0, src_mid - speed * dur / 2, ffps)
+    rounded = best_alignment(fin, rush["path"], r, t0, src_mid - r * dur / 2, ffps)
+    # on a still shot every alignment scores alike, so a move of more than a few frames is noise and not evidence
+    if fitted is None or rounded is None or rounded[0] > fitted[0] or abs(rounded[1] - (src_mid - r * dur / 2)) > 0.1:
+        return unchanged
+    new_in = rounded[1]
+    new_out = new_in + r * dur
+    if new_in < -0.5 / ffps or new_out > rush["duration"] + 0.5 / ffps:
+        return unchanged
+    return max(new_in, 0.0), new_out, r
+
+
+def source_range(final, rush, t0, t1, a, b, ffps):
     """Source in, source out and speed of the final's [t0, t1], given the matcher's line source = a*final + b."""
     if t1 - t0 <= 0.6:
         return a * t0 + b, a * t1 + b, a
-    s_in = refine_edge(final, rush_path, t0, a * t0 + b, ffps, a, True)
-    s_out = refine_edge(final, rush_path, t1, a * t1 + b, ffps, a, False)
+    s_in = refine_edge(final, rush["path"], t0, a * t0 + b, ffps, a, True)
+    s_out = refine_edge(final, rush["path"], t1, a * t1 + b, ffps, a, False)
     speed = (s_out - s_in) / (t1 - t0)
     if abs(speed - 1) < 0.03:
-        speed, s_out = 1.0, s_in + (t1 - t0)
-    return s_in, s_out, speed
+        return s_in, s_in + (t1 - t0), 1.0
+    return snap_speed(final, rush, t0, t1, s_in, s_out, speed, ffps)
 
 
 def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None, jobs=None):
@@ -618,7 +678,7 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
         bounds.append(tb)
     bounds.append(finfo["duration"])
     matched = [i for i, r in enumerate(runs) if r.file is not None]
-    ranges = dict(zip(matched, mapper(lambda i: source_range(final, rushes[runs[i].file]["path"], bounds[i],
+    ranges = dict(zip(matched, mapper(lambda i: source_range(final, rushes[runs[i].file], bounds[i],
                                                              bounds[i + 1], *runs[i].fit(), finfo["fps"]), matched)))
     segs = []
     for i, r in enumerate(runs):
