@@ -1,7 +1,7 @@
 {
   "final": {
     "path": "real/v2.mkv",
-    "duration": 44.52,
+    "duration": 44.519999999999996,
     "fps": 25.0,
     "width": 640,
     "height": 268,
@@ -125,9 +125,9 @@
       "final_out": 33.0,
       "kind": "matched",
       "rush": "real/rushes/bridge.mp4",
-      "src_in": 7.981,
-      "src_out": 10.004,
-      "speed": 0.506,
+      "src_in": 7.98,
+      "src_out": 9.98,
+      "speed": 0.5,
       "confidence": 0.91,
       "samples": 16
     },

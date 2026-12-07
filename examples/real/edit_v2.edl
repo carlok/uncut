@@ -36,7 +36,7 @@ M2   OFFICE   049.7                00:00:14:01
 * CONFIDENCE: 0.77
 * SUBTITLE: Then we have no time
 010  BRIDGE   B     C        00:00:08:00 00:00:10:00 00:00:29:00 00:00:33:00
-M2   BRIDGE   012.7                00:00:08:00
+M2   BRIDGE   012.5                00:00:08:00
 * FROM CLIP NAME: bridge.mp4
 * CONFIDENCE: 0.91
 011  TRIO     B     C        00:00:08:00 00:00:12:00 00:00:33:00 00:00:37:00

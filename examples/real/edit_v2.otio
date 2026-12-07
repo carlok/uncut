@@ -383,12 +383,12 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 25.0,
-                "value": 199.525
+                "value": 199.5
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 25.0,
-                "value": 50.6
+                "value": 50.0
               }
             },
             "effects": [
@@ -396,7 +396,7 @@
                 "OTIO_SCHEMA": "LinearTimeWarp.1",
                 "name": "speed",
                 "effect_name": "LinearTimeWarp",
-                "time_scalar": 0.506,
+                "time_scalar": 0.5,
                 "metadata": {}
               }
             ],

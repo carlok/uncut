@@ -630,7 +630,7 @@ def _tested(c, d):
         c.png(t[0], x, y, 0)
         c.text(n, y + t[2] + 6, 0, 30, 500, DIM, x=x)
     lines = ["12 of 12 clips traced to their rush", "in and out points within 0.04 s",
-             "speeds found: 1.99x and 0.51x", "9 of 9 subtitle cues placed"]
+             "speeds found: 1.99x and 0.50x", "9 of 9 subtitle cues placed"]
     for i, s in enumerate(lines):
         c.text(s, 1050 + i * 100, 1, 50, 960, FG)
     c.text("One film, six shots.\nNot camera originals yet.", 1500, 2, 52, 920, ACCENT)

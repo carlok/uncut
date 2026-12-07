@@ -125,9 +125,9 @@
       "final_out": 38.5,
       "kind": "matched",
       "rush": "real/rushes/bridge.mp4",
-      "src_in": 7.981,
-      "src_out": 9.962,
-      "speed": 0.495,
+      "src_in": 7.979,
+      "src_out": 9.979,
+      "speed": 0.5,
       "confidence": 0.94,
       "samples": 16
     },

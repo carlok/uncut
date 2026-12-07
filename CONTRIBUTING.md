@@ -22,19 +22,20 @@ Standard-library Python 3.10+ and ffmpeg. There is no dependency to install and 
 point of the tool.
 
 ```
+python -m unittest tests.test_units                            # no ffmpeg, a second
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 docker build --target test -t uncut-test . && docker run --rm uncut-test    # same tests, with Debian's ffmpeg
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # real footage, needs ImageMagick
 ```
 
 Homebrew's ffmpeg has no drawtext, so on a Mac use the container (Docker or Podman). The README's
-[Test](README.md#test) section says what each test covers and how to get the real-footage source. CI runs the
-container tests on every push and pull request.
+[Test](README.md#test) section says what each test covers and how to get the real-footage source. CI runs the unit
+tests on three Python versions and the container tests on every push and pull request.
 
 ## Change code
 
 - Keep a change small and say why in the pull request. A matcher change needs the synthetic tests and `tests.test_real`
-  to pass; say if you could not run the second.
+  to pass; say if you could not run the second. A change meant only to be faster must give identical edits.
 - A fix for a failure gets a test that fails without it (the seed-2 case in `tests/test_benchmark.py` is an example).
 - Do not loosen a threshold to make a test pass. If a test is wrong, explain why.
 - No footage in the repository (`.gitignore` blocks video files). The benchmark film is downloaded, never committed,

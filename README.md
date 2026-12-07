@@ -12,7 +12,7 @@ Then it proves it: it rebuilds the video from the rushes and scores every segmen
 Standard library Python 3.10+ and FFmpeg only. No cloud, no keys.
 
 ```
-python -m uncut analyze final.mkv rushes/ -o edit.json   # also writes edit.md
+python -m uncut analyze final.mkv rushes/ -o edit.json   # also writes edit.md; -j N limits parallel ffmpegs
 python -m uncut export  edit.json --format edl           # CMX3600 EDL for Premiere, Resolve, Avid...
 python -m uncut export  edit.json --format otio          # OpenTimelineIO JSON
 python -m uncut render  edit.json -o rebuilt.mp4          # rebuild from the rushes
@@ -24,9 +24,9 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 
 | # | final | rush | source | speed | conf | subtitles |
 |---|---|---|---|---|---|---|
-| 0 | 0:00.00–0:03.04 | B.mp4 | 0:02.96–0:06.00 | 1x | 0.80 | Hello from rush B |
+| 0 | 0:00.00–0:03.04 | B.mp4 | 0:02.96–0:06.00 | 1x | 0.94 | Hello from rush B |
 | 1 | 0:03.04–0:04.56 | ? | ? | | | Title card words |
-| 4 | 0:09.56–0:13.56 | A.mp4 | 0:12.00–0:19.96 | 1.99x | 0.92 | Fast part |
+| 4 | 0:09.56–0:13.56 | A.mp4 | 0:12.00–0:20.00 | 2x | 0.97 | Fast part |
 
 ## Docker or Podman
 
@@ -39,9 +39,9 @@ docker run --rm -v "$PWD":/work uncut analyze final.mkv rushes/ -o edit.json
 podman run --rm -v "$PWD":/work:Z uncut export edit.json --format edl
 ```
 
-On the real-footage test, Debian's ffmpeg 7.1.6 in the container gave the same 13 segments, rushes and source ranges
-as Homebrew's 9.0.2 on the host. Final-time boundaries came out 0.02 s later and the 2x clip at 1.998x instead of
-1.987x, so expect a frame of difference between ffmpeg builds.
+On the real-footage test, Debian's ffmpeg 7.1.6 in the container gave the same 13 segments and rushes as Homebrew's
+9.0.2 on the host. Final-time boundaries came out 0.02 to 0.04 s later, two source out points differed by 0.02 s,
+and the 2x clip came back at 1.998x instead of 1.987x, so expect a frame of difference between ffmpeg builds.
 
 ## Where this came from
 
@@ -81,7 +81,8 @@ degraded and re-cut export, with the answer known in advance.
    another source fits clearly better. Four samples a second are too coarse to tell two stretches of a
    self-similar rush apart.
 5. Snap each cut to ffmpeg's scene detection or refine it frame by frame, then refine each segment's
-   source in/out against real pixels.
+   source in/out against real pixels. A retimed clip that comes out near a round speed (0.5x, 2x...) takes that
+   speed if its pixels agree at least as well.
 6. Read the embedded subtitle stream and map each cue to rush and source time.
 
 ```mermaid
@@ -129,7 +130,8 @@ cut inside a clip. The tool is given only the export and the rushes. Results are
 
 - all 13 clips of `v1` and all 12 of `v2` are recovered with in/out within 0.04 s; the title card is reported as
   unmatched, as it should be;
-- speeds come back as 1.987x for the 2x clip and 0.506x for the 0.5x clip (0.495x in `v1`);
+- the 0.5x clip comes back as exactly 0.5x in both exports and the 2x clip as 2x in `v1`; in the degraded `v2` the
+  2x clip comes back as 1.987x (its pixels fit that slightly better than 2x);
 - `diff v1 v2` reports the 2 dropped clips, the 2 trims, the swap, the jump cut and the extension;
 - all 9 subtitle cues land on the right segment;
 - the EDL carries both speed changes as `M2` lines and the OTIO has 13 clips.
@@ -137,10 +139,10 @@ cut inside a clip. The tool is given only the export and the rushes. Results are
 `verify` exits 1 on `v2`: segments 5, 6 and 8 score 0.85, 0.80 and 0.88. Two of those are not reconstruction
 errors. `tests/oracle_check.py` renders the true plan with the same code and scores it the same way: it gets 0.85
 and 0.80 on segments 5 and 6 too, and matches the recovered edit to four decimals on 11 of 13 segments. So the
-ceiling comes from the export, most likely from what `render` does not redo (the colour grade, the watermark, the
-mid-screen caption, the 24 to 25 fps resampling). It is not timing: a strip of the picture with no caption or
-watermark scores best at zero frames of offset on every segment. What is left is the grade and the compression, which
-`verify` does not normalise and the matcher does; I did not separate the two. Segment 8 is a small real error: the 2x
+ceiling comes from the export. It is not timing: a strip of the picture with no caption or watermark scores best at
+zero frames of offset on every segment. Nor is it the colour grade: matching the export's brightness, contrast and
+colour first raises SSIM by 0.007 at most. What is left is the compression (half size, crf 34) and what is drawn on
+top, which `render` does not redo. Segment 8 is a small real error: the 2x
 clip is recovered at 1.987x with its in-point 0.04 s late, and the true plan scores 0.90 there against 0.88. Table
 in `examples/real/oracle_vs_recovered.md`.
 
@@ -181,12 +183,13 @@ from the film, under the same licence.
 ## Test
 
 ```
+python -m unittest tests.test_units                            # no ffmpeg, a second
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # needs ImageMagick, not drawtext; about 1 minute
-docker build --target test -t uncut-test . && docker run --rm uncut-test        # the two synthetic tests, with Debian's ffmpeg
+docker build --target test -t uncut-test . && docker run --rm uncut-test        # unit and synthetic tests, with Debian's ffmpeg
 ```
 
-The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). Both tests pass there, with
+The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). The tests pass there, with
 Debian's ffmpeg 7.1.6. Its first run did not: every matching assertion passed but the last check, that every
 segment's SSIM is above 0.9, failed (0.88 to 0.93 in `test_roundtrip`, 0.51 to 0.98 in `test_benchmark`). That was
 three separate faults, and a fourth that showed on one seed of R5 only. All four are fixed:
@@ -218,6 +221,12 @@ segment 0.948, 0.957 and 0.949) and the last clip lands within 0.06 s of its tru
 choice, not picked for passing; seed 2 is the one that failed before the fix, and `tests.test_benchmark` now builds it
 and checks it too (`python tests/make_benchmark.py DIR 3` builds any other seed). `tests.test_real` still passes (12 of
 12 clips).
+
+## Speed
+
+`analyze` runs its ffmpeg work in parallel (`--jobs`, by default one per CPU up to 8; the result does not depend on it).
+On an 11-core Mac the two real-footage exports (55 s and 44 s, against six rushes, 111 s in all) take about 10 s each. Most of
+that is ffmpeg decoding: matching takes about a second even with an hour of rushes.
 
 ## The explainer short
 

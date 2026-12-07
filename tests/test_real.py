@@ -1,7 +1,7 @@
 """End to end on real footage: six shots cut from a live-action film, an original cut and a messed-up re-export.
 
 Skipped unless UNCUT_REAL_SOURCE points at tears_of_steel_720p.mov (see make_real.py for where to get it).
-Needs ffmpeg and ImageMagick; takes a few minutes.
+Needs ffmpeg and ImageMagick; takes about a minute.
 
     UNCUT_REAL_SOURCE=/path/to/tears_of_steel_720p.mov python -m unittest tests.test_real
 """

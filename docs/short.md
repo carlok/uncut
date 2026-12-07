@@ -49,7 +49,7 @@ explains it, so changing the text changes the timing; the video is as long as th
 | 0:59 | 1 fingerprint | An export frame above its live 32x18 gray fingerprint; the ignored bottom band is marked. |
 | 1:16 | 2 shortlist | An export frame, the row of all rush frames, the three the hash keeps, then the pixel comparison and the best match. |
 | 1:24 | 3 best path | The recovered edit as a path: one lane per rush, export time along x, drawn left to right. The title card is marked unmatched. |
-| 1:42 | 4 cuts, speed | The same path with each jump circled, and the two sloped lines lit: 1.99x and 0.51x. |
+| 1:42 | 4 cuts, speed | The same path with each jump circled, and the two sloped lines lit: 1.99x and 0.50x. |
 | 1:57 | 5 in and out | The last and first frame around a cut, the recovered in and out, and three subtitle cues placed in the source. |
 | 2:07 | 6 outputs | An EDL excerpt, the OTIO file, and four rows of the v1 to v2 diff. |
 | 2:16 | 7 rebuild | The export above its rebuild from the rushes, and the SSIM of each segment as bars, three below 0.9. |

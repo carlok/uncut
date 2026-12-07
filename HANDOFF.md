@@ -4,8 +4,8 @@ Goal: recover the edit (timeline/project) of a re-exported short film from its r
 noise (embedded or burned subtitles, watermark, lower resolution, heavy compression) and a different edit
 (cuts, drops, trims, swaps). Output: edit.json/md, EDL (CMX3600), OTIO, rebuild + SSIM verify, diff of two edits.
 
-State: working. Tested on synthetic data (`python -m unittest tests.test_roundtrip tests.test_benchmark`, about 2
-minutes, needs ffmpeg with drawtext; the Homebrew ffmpeg on the dev machine has none, so run them in the container:
+State: working. `tests.test_units` needs no ffmpeg. Tested on synthetic data (`python -m unittest
+tests.test_roundtrip tests.test_benchmark`, about 2 minutes, needs ffmpeg with drawtext; the Homebrew ffmpeg on the dev machine has none, so run them in the container:
 `docker build --target test -t uncut-test . && docker run --rm uncut-test`, which passes)
 and on six shots of one live-action film (`tests/make_real.py`, `tests/test_real.py`, results in `examples/real/`;
 12/12 clips of the messed-up export recovered; needs ImageMagick, not drawtext). Published at github.com/carlok/uncut.
@@ -16,23 +16,26 @@ project; needs espeak-ng and the kokoro package, see docs/short.md) from a bench
 script and docs/short.md are published). GitHub topics are set on the repo.
 Repo hygiene: CONTRIBUTING, SECURITY (private vulnerability reporting), CODE_OF_CONDUCT, issue forms, PR template,
 CITATION.cff, Dependabot (actions, Docker base image), and `.github/workflows/ci.yml` (compile and CLI start on Python
-3.10, 3.12, 3.14; the container tests). Actions are pinned by commit SHA; Dependabot keeps them current.
+3.10, 3.12, 3.14, plus tests.test_units; the container tests). Actions are pinned by commit SHA; Dependabot keeps them current.
 
 Matcher (uncut/core.py): 32x18 gray fingerprint of top 78% of frame -> hash shortlist -> normalised pixel L1 ->
 Viterbi over time (jump cost, step-change cost, back-projected candidates) -> runs -> ramp merge -> source check at
 full frame rate against the shortlist's other offsets -> grow into unmatched neighbours -> boundary refine (scene cut
-snap or frame-exact) -> edge refine on pixels.
+snap or frame-exact) -> edge refine on pixels -> retimed clips take a nearby round speed if the pixels agree (`snap_speed`).
+Rush indexing, the source check and the edge refinement run in a thread pool (`--jobs`); the result does not depend on it.
 
 Known weak spots / next steps, in priority order:
 1. Real footage, done once (see State). Still open: camera originals (start timecode, long takes), a dissolve, a
    locked-off shot, and material longer than a minute.
-1a. Speed segments: the 2x clip came back at 1.987x with its in-point 0.04 s late, and that is the one segment where
-   the recovered edit scores below the true plan (0.88 vs 0.90). Snapping speed to a nearby round value, or refining
-   the in-point of a speed segment against pixels, should close it.
+1a. Speed segments: round speeds are now used when the pixels agree at least as well (both 0.5x clips of the real test
+   are exact). The 2x clip of the degraded `v2` stays at 1.987x, in-point 0.04 s late, SSIM 0.88 against 0.90 for the
+   true plan: at its best alignment 1.987x fits the pixels 1.3% better than 2x. A tie tolerance of 2% would snap it.
+   Measured on clips built with known speeds (3 s, degraded like v2): 1.97x and below score at least 4% worse at 2x,
+   but 1.98x and 2.02x are often within 2%, so a tolerance would round speeds that are really 1% off.
 1b. `verify` exits 1 on a perfect reconstruction of a degraded export: the true plan scores 0.85 and 0.80 on two
-   segments too (`tests/oracle_check.py`). Timing is ruled out (clean-strip SSIM peaks at zero offset on every
-   segment). Left: the colour grade (`render` does not redo it) and crf 34, not separated. Options: compare with luma
-   and contrast normalised as the matcher does, or report the score relative to an oracle-style ceiling.
+   segments too (`tests/oracle_check.py`). Timing is ruled out, and so is the colour grade (matching it raises SSIM by
+   0.007 at most). What is left is compression (half size, crf 34) and overlays. Comparing at 160 or 96 px wide did not
+   lift those two over 0.9. Open option: report whether a nearby offset scores higher instead of a fixed threshold.
 1c. Synthetic tests in the container: fixed, all pass. Three faults had made the SSIM > 0.9 check fail (0.51-0.93):
    R5 (`sierpinski`) had a random seed, now `seed=1`; `probe` trusted a container frame rate of 24.92 for a 25 fps
    export with two timestamp holes (now snapped to a standard rate, duration from the last packet); `render` did not
@@ -50,7 +53,9 @@ Known weak spots / next steps, in priority order:
 2. Audio fingerprint matching (subtitles never touch audio; fixes static/dark shots). Needs numpy or a Goertzel bank.
 3. Auto-detect letterbox bars / aspect change, and optional --crop; mask subtitle regions that are not at the bottom.
 4. EDL source timecode offset for rushes with camera start timecode; export of colour/titles is out of scope.
-5. Speed: matching is brute force (export samples x all rush frames); add an index if rushes are hours long.
+5. Performance: matching (brute force, samples x rush frames) is about 1 s for a 45 s export against an hour of rushes,
+   so it is not the bottleneck at this length; it will matter for long exports. The cost is ffmpeg decoding, now run in
+   parallel. Next step if needed: cache the rush fingerprints between runs (v1 and v2 index the same rushes twice).
 6. Licence: MIT, added after publishing (see LICENSE). The benchmark film stays CC-BY 3.0.
 
 Benchmark scratch dirs (bench, bench2, dbg*) lived in the session scratchpad and are not in the zip; regenerate with

@@ -4,7 +4,7 @@
 #   docker run --rm -v "$PWD":/work uncut analyze final.mkv rushes/ -o edit.json
 #
 # The working directory is /work, so mount your footage there and use relative paths.
-# Debian's ffmpeg ships with drawtext, so the synthetic tests can run in the `test` target:
+# Debian's ffmpeg ships with drawtext, so the unit and synthetic tests can run in the `test` target:
 #
 #   docker build --target test -t uncut-test . && docker run --rm uncut-test
 
