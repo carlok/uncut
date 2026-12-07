@@ -33,7 +33,13 @@ CROP_TOP = 0.78  # keep the top 78% of the frame; captions live below
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, capture_output=True, **kw)
+    """ffmpeg or ffprobe with captured output and no stdin (several run at once, and ffmpeg would otherwise take over
+    the terminal). A negative return code means the process was killed and its output is cut short, so raise instead
+    of analyzing half a file."""
+    p = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, **kw)
+    if p.returncode < 0:
+        raise RuntimeError(f"{cmd[0]} was killed by signal {-p.returncode}: {' '.join(map(str, cmd))[:300]}")
+    return p
 
 
 STANDARD_FPS = (24000 / 1001, 24.0, 25.0, 30000 / 1001, 30.0, 48.0, 50.0, 60000 / 1001, 60.0)
@@ -463,9 +469,12 @@ def alt_sources(run, short, fps, a, top=3, tol=0.2):
     return found
 
 
-def span_score(fin, rush_path, a, b, ffps, margin=0.2):
+def span_score(fin, rush_path, a, b, ffps, margin=0.2, bound=None):
     """Mean normalised pixel difference between final frames fin = [(t, nrm pixels)] and the rush at a*t + b, frame
-    by frame at full rate, allowing a shift of up to `margin` seconds. Returns (score, shift) or None."""
+    by frame at full rate, allowing a shift of up to `margin` seconds. Returns (score, shift) or None.
+
+    With `bound`, only a score up to `bound` is of interest: the result is the same as without it, or None if the best
+    score is higher. Either way a shift is dropped as soon as it can no longer beat the best one (or the bound)."""
     r0 = max(math.floor((a * fin[0][0] + b - margin - 0.1) * ffps) / ffps, 0.0)
     rh = frame_pixels(rush_path, r0, a * (fin[-1][0] - fin[0][0]) + 2 * margin + 0.3, ffps)
     if not rh:
@@ -473,17 +482,27 @@ def span_score(fin, rush_path, a, b, ffps, margin=0.2):
     cache = {}
     best = None
     for s in range(-round(margin * ffps), round(margin * ffps) + 1):
-        ds = []
+        # a mean over at most len(fin) frames cannot end below `limit` once the sum passes limit * len(fin)
+        limit = best[0] if best else math.inf
+        if bound is not None:
+            limit = min(limit, bound)
+        stop = (limit + 1e-9) * len(fin)
+        ds, total = [], 0.0
         for t, p in fin:
             i = round((a * t + b + s / ffps - r0) * ffps)
             if 0 <= i < len(rh):
                 if i not in cache:
                     cache[i] = nrm(rh[i][1])
                 ds.append(l1(p, cache[i]))
-        if len(ds) >= 0.8 * len(fin):
+                total += ds[-1]
+                if total > stop:
+                    break
+        if total <= stop and len(ds) >= 0.8 * len(fin):
             m = sum(ds) / len(ds)
             if best is None or m < best[0]:
                 best = (m, s / ffps)
+    if best is not None and bound is not None and best[0] > bound:
+        return None
     return best
 
 
@@ -511,9 +530,12 @@ def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log):
         cur = span_score(fin, rushes[r.file]["path"], a, b, ffps)
         if cur is None:
             cur = (2.0, 0.0)
+        bound = min(0.7 * cur[0], cur[0] - 0.05)  # another source must score below this to take over
+        if bound <= 0:
+            continue
         pick = None
         for fi, bb in alts:
-            sc = span_score(fin, rushes[fi]["path"], a, bb, ffps)
+            sc = span_score(fin, rushes[fi]["path"], a, bb, ffps, bound=bound if pick is None else min(bound, pick[0]))
             if sc is not None and (pick is None or sc[0] < pick[0]):
                 pick = (sc[0], sc[1], fi, bb)
         if pick is None or not (pick[0] < 0.7 * cur[0] and cur[0] - pick[0] > 0.05):
