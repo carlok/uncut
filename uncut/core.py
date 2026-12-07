@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".mts", ".mxf")
@@ -180,12 +181,15 @@ class Run:
         return max((abs(a * t + b - r) for t, r in zip(self.ts, self.tr)), default=0.0)
 
 
-def build_rush_index(rushes, fps, log):
-    idx = []
-    for i, r in enumerate(rushes):
-        log(f"  fingerprinting rush {i + 1}/{len(rushes)}: {os.path.basename(r['path'])}")
+def build_rush_index(rushes, fps, log, mapper=map):
+    def one(r):
         fs = frame_features(r["path"], 0, None, fps)
-        idx.append(([h for _, h, _ in fs], [px for _, _, px in fs]))
+        return [h for _, h, _ in fs], [px for _, _, px in fs]
+
+    idx = []
+    for i, (r, features) in enumerate(zip(rushes, mapper(one, rushes))):
+        log(f"  fingerprinted rush {i + 1}/{len(rushes)}: {os.path.basename(r['path'])}")
+        idx.append(features)
     return idx
 
 
@@ -506,63 +510,94 @@ def span_score(fin, rush_path, a, b, ffps, margin=0.2, bound=None):
     return best
 
 
-def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log):
+def rival_source(final, r, short, rushes, fps, ffps):
+    """A clearly better source for run r than the one it has: (file, b, score, current score), where
+    source = a * final + b and a is the run's fitted rate. None to leave the run alone. Reads only."""
+    if r.file is None or len(r.ts) < 2:
+        return None
+    a, b = r.fit()
+    alts = [(fi, bb) for fi, bb, _ in alt_sources(r, short, fps, a) if not (fi == r.file and abs(bb - b) <= 0.3)]
+    if not alts:
+        return None
+    t0, t1 = r.ts[0], r.ts[-1]
+    if t1 - t0 > 5.0:  # five seconds are evidence enough
+        t0, t1 = (t0 + t1) / 2 - 2.5, (t0 + t1) / 2 + 2.5
+    frames = frame_pixels(final, t0, t1 - t0 + 0.5 / ffps, ffps)
+    fin = [(t, nrm(px)) for t, px in frames[::max(1, len(frames) // 30)]]
+    if len(fin) < 2:
+        return None
+    cur = span_score(fin, rushes[r.file]["path"], a, b, ffps)
+    if cur is None:
+        cur = (2.0, 0.0)
+    bound = min(0.7 * cur[0], cur[0] - 0.05)  # another source must score below this to take over
+    if bound <= 0:
+        return None
+    pick = None
+    for fi, bb in alts:
+        sc = span_score(fin, rushes[fi]["path"], a, bb, ffps, bound=bound if pick is None else min(bound, pick[0]))
+        if sc is not None and (pick is None or sc[0] < pick[0]):
+            pick = (sc[0], sc[1], fi, bb)
+    if pick is None or not (pick[0] < 0.7 * cur[0] and cur[0] - pick[0] > 0.05):
+        return None
+    score, shift, fi, bb = pick
+    return fi, bb + shift, score, cur[0]
+
+
+def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log, mapper=map):
     """Re-score where each matched run comes from at full frame rate, against the other sources its samples vote for.
 
     The matcher compares 4 samples a second at 32x18, and a sample falls up to an eighth of a second away from the
     frame it should meet. On fast, self-similar footage that is enough for a wrong stretch of the same rush to look
     as close as the right one (SSIM 0.5 after a rebuild). At full rate, frame to frame, the right stretch is
     several times closer, so a run moves to another source only when that is clearly the better fit."""
-    for r in runs:
-        if r.file is None or len(r.ts) < 2:
+    found = mapper(lambda r: rival_source(final, r, short, rushes, fps, ffps), runs)
+    for r, better in zip(runs, found):
+        if better is None:
             continue
-        a, b = r.fit()
-        alts = [(fi, bb) for fi, bb, _ in alt_sources(r, short, fps, a) if not (fi == r.file and abs(bb - b) <= 0.3)]
-        if not alts:
-            continue
-        t0, t1 = r.ts[0], r.ts[-1]
-        if t1 - t0 > 5.0:  # five seconds are evidence enough
-            t0, t1 = (t0 + t1) / 2 - 2.5, (t0 + t1) / 2 + 2.5
-        frames = frame_pixels(final, t0, t1 - t0 + 0.5 / ffps, ffps)
-        fin = [(t, nrm(px)) for t, px in frames[::max(1, len(frames) // 30)]]
-        if len(fin) < 2:
-            continue
-        cur = span_score(fin, rushes[r.file]["path"], a, b, ffps)
-        if cur is None:
-            cur = (2.0, 0.0)
-        bound = min(0.7 * cur[0], cur[0] - 0.05)  # another source must score below this to take over
-        if bound <= 0:
-            continue
-        pick = None
-        for fi, bb in alts:
-            sc = span_score(fin, rushes[fi]["path"], a, bb, ffps, bound=bound if pick is None else min(bound, pick[0]))
-            if sc is not None and (pick is None or sc[0] < pick[0]):
-                pick = (sc[0], sc[1], fi, bb)
-        if pick is None or not (pick[0] < 0.7 * cur[0] and cur[0] - pick[0] > 0.05):
-            continue
-        score, shift, fi, bb = pick
+        fi, b, score, cur = better
+        a = r.fit()[0]
         log(f"  run at {r.ts[0]:.2f}s: {os.path.basename(rushes[fi]['path'])} fits better than "
-            f"{os.path.basename(rushes[r.file]['path'])} ({score:.3f} against {cur[0]:.3f} at full rate)")
+            f"{os.path.basename(rushes[r.file]['path'])} ({score:.3f} against {cur:.3f} at full rate)")
         r.file = fi
-        r.tr = [a * t + bb + shift for t in r.ts]
+        r.tr = [a * t + b for t in r.ts]
         n = len(index[fi][1])
         r.dist = [l1(nrm(feats[round(t * fps)][2]), nrm(index[fi][1][min(max(round(tr * fps), 0), n - 1)]))
                   for t, tr in zip(r.ts, r.tr)]
 
 
-def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
+def source_range(final, rush_path, t0, t1, a, b, ffps):
+    """Source in, source out and speed of the final's [t0, t1], given the matcher's line source = a*final + b."""
+    if t1 - t0 <= 0.6:
+        return a * t0 + b, a * t1 + b, a
+    s_in = refine_edge(final, rush_path, t0, a * t0 + b, ffps, a, True)
+    s_out = refine_edge(final, rush_path, t1, a * t1 + b, ffps, a, False)
+    speed = (s_out - s_in) / (t1 - t0)
+    if abs(speed - 1) < 0.03:
+        speed, s_out = 1.0, s_in + (t1 - t0)
+    return s_in, s_out, speed
+
+
+def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None, jobs=None):
+    """The edit of `final` against `rush_paths`. `jobs` is how many ffmpeg processes may run at once (default: one per
+    CPU, at most 8); the result does not depend on it."""
+    jobs = max(1, jobs or min(8, os.cpu_count() or 1))
+    with ThreadPoolExecutor(jobs) as pool:  # the threads only wait for ffmpeg and score what it returns
+        return _analyze(final, rush_paths, fps, match_dist, log, pool.map)
+
+
+def _analyze(final, rush_paths, fps, match_dist, log, mapper):
     finfo = probe(final)
     rushes = [probe(p) for p in rush_paths]
     log(f"final: {finfo['duration']:.2f}s {finfo['width']}x{finfo['height']} @ {finfo['fps']:.2f}")
     log("indexing rushes")
-    index = build_rush_index(rushes, fps, log)
+    index = build_rush_index(rushes, fps, log, mapper)
     log("fingerprinting final")
     fh = frame_features(final, 0, None, fps)
     log(f"matching {len(fh)} samples")
     short = shortlists(fh, index)
     samples = match_samples(fh, index, fps, match_dist, log, short)
     runs = merge_ramps(group_runs(samples, fps), fps)
-    check_sources(final, runs, short, fh, index, rushes, fps, finfo["fps"], log)
+    check_sources(final, runs, short, fh, index, rushes, fps, finfo["fps"], log, mapper)
     runs = grow_runs(runs, fh, index, fps)
     # tiny runs (< 2 samples) carry too little evidence; fold them into unmatched
     for r in runs:
@@ -582,6 +617,9 @@ def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
             tb = refine_boundary(finfo, rushes, p, q, tb, finfo["fps"], log)
         bounds.append(tb)
     bounds.append(finfo["duration"])
+    matched = [i for i, r in enumerate(runs) if r.file is not None]
+    ranges = dict(zip(matched, mapper(lambda i: source_range(final, rushes[runs[i].file]["path"], bounds[i],
+                                                             bounds[i + 1], *runs[i].fit(), finfo["fps"]), matched)))
     segs = []
     for i, r in enumerate(runs):
         t0, t1 = bounds[i], bounds[i + 1]
@@ -590,19 +628,10 @@ def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None):
             seg.update(kind="unmatched", note="no rush frame resembles this part: title card, graphic, "
                        "generated or reframed footage")
         else:
-            a, b = r.fit()
             mean_d = sum(r.dist) / len(r.dist)
             conf = max(0.0, 1 - mean_d / match_dist)
-            rp, ffps = rushes[r.file]["path"], finfo["fps"]
-            if t1 - t0 > 0.6:
-                s_in = refine_edge(final, rp, t0, a * t0 + b, ffps, a, True)
-                s_out = refine_edge(final, rp, t1, a * t1 + b, ffps, a, False)
-                sp = (s_out - s_in) / (t1 - t0)
-                if abs(sp - 1) < 0.03:
-                    sp, s_out = 1.0, s_in + (t1 - t0)
-            else:
-                s_in, s_out, sp = a * t0 + b, a * t1 + b, a
-            seg.update(kind="matched", rush=rp, src_in=round(s_in, 3), src_out=round(s_out, 3),
+            s_in, s_out, sp = ranges[i]
+            seg.update(kind="matched", rush=rushes[r.file]["path"], src_in=round(s_in, 3), src_out=round(s_out, 3),
                        speed=round(sp, 3), confidence=round(conf, 2), samples=len(r.ts))
         segs.append(seg)
     # subtitles

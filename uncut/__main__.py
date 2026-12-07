@@ -22,6 +22,7 @@ def main(argv=None):
     a.add_argument("-o", "--out", default="edit.json")
     a.add_argument("--fps", type=float, default=4.0, help="sampling rate for matching (default 4)")
     a.add_argument("--match-dist", type=float, default=0.8, help="max normalised frame difference to accept a match; unrelated frames score about 1.1 (default 0.8)")
+    a.add_argument("-j", "--jobs", type=int, default=0, help="ffmpeg processes to run at once (default: one per CPU, at most 8); the result does not depend on it")
     r = sub.add_parser("render", help="rebuild the video from edit.json")
     r.add_argument("edit")
     r.add_argument("-o", "--out", default="rebuilt.mp4")
@@ -48,7 +49,7 @@ def main(argv=None):
         paths = [p for p in paths if os.path.abspath(p) != os.path.abspath(args.final)]
         if not paths:
             sys.exit("no rushes found")
-        edit = core.analyze(args.final, paths, args.fps, args.match_dist, log)
+        edit = core.analyze(args.final, paths, args.fps, args.match_dist, log, args.jobs)
         json.dump(edit, open(args.out, "w"), indent=2)
         md = os.path.splitext(args.out)[0] + ".md"
         open(md, "w").write(core.report(edit))
