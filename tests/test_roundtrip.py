@@ -5,8 +5,10 @@ import sys
 import tempfile
 import unittest
 
-HERE = os.path.dirname(__file__)
+HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+from uncut import core  # noqa: E402
 
 
 class RoundTrip(unittest.TestCase):
@@ -28,8 +30,12 @@ class RoundTrip(unittest.TestCase):
                 else:
                     self.assertEqual(os.path.basename(s["rush"]), t["rush"])
                     self.assertAlmostEqual(s["src_in"], t["src_in"], delta=0.1)
-                    self.assertAlmostEqual(s["speed"], t["speed"], delta=0.1)
+                    self.assertEqual(s["speed"], t["speed"])  # the retimed clip must come back as exactly 2x
+                    self.assertAlmostEqual(s["src_out"] - s["src_in"], s["speed"] * (s["final_out"] - s["final_in"]),
+                                           delta=0.01)
             self.assertTrue(any(c.get("rush") for c in edit["subtitles"]))
+            # the command above ran with several ffmpeg processes at once; one at a time must give the same edit
+            self.assertEqual(core.analyze(f"{d}/final.mkv", [f"{d}/{n}.mp4" for n in "ABC"], jobs=1), edit)
             out = f"{d}/rebuilt.mp4"
             subprocess.run([sys.executable, "-m", "uncut", "render", edit_path, "-o", out], cwd=ROOT,
                            check=True, capture_output=True)

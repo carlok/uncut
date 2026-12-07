@@ -22,7 +22,7 @@ RUN apt-get update \
 COPY uncut /opt/uncut/uncut
 COPY tests /opt/uncut/tests
 WORKDIR /opt/uncut
-CMD ["python", "-m", "unittest", "tests.test_roundtrip", "tests.test_benchmark"]
+CMD ["python", "-m", "unittest", "tests.test_units", "tests.test_roundtrip", "tests.test_benchmark"]
 
 FROM base AS final
 COPY uncut /opt/uncut/uncut
