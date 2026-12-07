@@ -30,7 +30,7 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 
 ## Docker or Podman
 
-The `Dockerfile` (Python 3.12 and Debian's ffmpeg, about 790 MB) works with both runtimes. The working directory in
+The `Dockerfile` (Python 3.15 and Debian's ffmpeg, about 790 MB) works with both runtimes. The working directory in
 the container is `/work`, so mount your footage there and use relative paths:
 
 ```

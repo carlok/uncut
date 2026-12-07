@@ -16,7 +16,7 @@ project; needs espeak-ng and the kokoro package, see docs/short.md) from a bench
 script and docs/short.md are published). GitHub topics are set on the repo.
 Repo hygiene: CONTRIBUTING, SECURITY (private vulnerability reporting), CODE_OF_CONDUCT, issue forms, PR template,
 CITATION.cff, Dependabot (actions, Docker base image), and `.github/workflows/ci.yml` (compile and CLI start on Python
-3.10, 3.12, 3.14, plus tests.test_units; the container tests). Actions are pinned by commit SHA; Dependabot keeps them current.
+3.10, 3.12, 3.14, 3.15, plus tests.test_units; the container tests, on the image's Python 3.15). Actions are pinned by commit SHA; Dependabot keeps them current.
 
 Matcher (uncut/core.py): 32x18 gray fingerprint of top 78% of frame -> hash shortlist -> normalised pixel L1 ->
 Viterbi over time (jump cost, step-change cost, back-projected candidates) -> runs -> ramp merge -> source check at

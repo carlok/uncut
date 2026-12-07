@@ -8,7 +8,7 @@
 #
 #   docker build --target test -t uncut-test . && docker run --rm uncut-test
 
-FROM python:3.12-slim AS base
+FROM python:3.15-slim AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
