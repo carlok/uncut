@@ -106,6 +106,55 @@ class Export(unittest.TestCase):
         self.assertEqual([c["source_range"]["duration"]["value"] for c in clips], [2 * FPS] * 3)
         self.assertEqual([[f["time_scalar"] for f in c["effects"]] for c in clips], [[], [2.0], [0.5]])
 
+    def test_timecode_round_trip(self):
+        ntsc, ntsc60 = 30000 / 1001, 60000 / 1001
+        for tc, fps, frames in (("00:00:00:00", 25.0, 0), ("01:00:00:00", 25.0, 90000), ("10:11:12:13", 24.0, 880141),
+                                ("00:00:59;29", ntsc, 1799), ("00:01:00;02", ntsc, 1800), ("00:10:00;00", ntsc, 17982),
+                                ("01:00:00;00", ntsc, 107892), ("00:01:00;04", ntsc60, 3600),
+                                ("01:00:00:00", ntsc, 108000)):
+            with self.subTest(tc=tc, fps=fps):
+                got, drop = core.tc_frames(tc, fps)
+                self.assertEqual(core._tc(got, fps, drop), tc)
+                if tc != "10:11:12:13":
+                    self.assertEqual(got, frames)
+        for fps, per_day in ((ntsc, 2589408), (25.0, 2160000)):  # wraps after 24 hours
+            drop = core.drop_rate(fps)
+            self.assertEqual(core._tc(per_day + 5, fps, drop), core._tc(5, fps, drop))
+        for f in range(0, 40000, 7):  # every frame number has one timecode and back
+            self.assertEqual(core.tc_frames(core._tc(f, ntsc, True), ntsc), (f, True))
+
+    def test_exports_use_the_rush_timecode(self):
+        ntsc = 30000 / 1001
+        e = self.edit(seg(1, 0, 2, 10), seg(2, 2, 4, 1, rush="/r/b.mov"), seg(3, 4, 6, 20, 2.0))
+        plain_edl, plain_otio = core.to_edl(e), core.to_otio(e)
+        self.assertIn("00:00:10:00 00:00:12:00 00:00:00:00 00:00:02:00", plain_edl)
+        e["rush_info"] = {"/r/a.mov": {"timecode": "01:00:00:00", "fps": 50.0, "duration": 60.0},
+                          "/r/b.mov": {"timecode": "02:00:00;00", "fps": ntsc, "duration": 60.0}}
+        edl = core.to_edl(e).splitlines()
+        events = [line for line in edl if line[:3].isdigit()]
+        self.assertIn("01:00:10:00 01:00:12:00 00:00:00:00 00:00:02:00", events[0])
+        self.assertIn("02:00:01;00 02:00:03;00 00:00:02:00 00:00:04:00", events[1])
+        self.assertIn("01:00:20:00 01:00:24:00 00:00:04:00 00:00:06:00", events[2])
+        self.assertEqual([line for line in edl if line.startswith("FCM")],
+                         ["FCM: NON-DROP FRAME", "FCM: DROP FRAME", "FCM: NON-DROP FRAME"])
+        self.assertTrue(any(line.startswith("M2") and line.endswith("01:00:20:00") for line in edl))
+        clips = core.to_otio(e)["tracks"]["children"][0]["children"]
+        ref = clips[0]["media_references"]["DEFAULT_MEDIA"]["available_range"]
+        self.assertEqual((ref["start_time"]["value"], ref["duration"]["value"]), (180000, 3000))
+        self.assertEqual(clips[0]["source_range"]["start_time"], {"OTIO_SCHEMA": "RationalTime.1", "rate": 50.0,
+                                                                  "value": 180500})
+        self.assertIsNone(plain_otio["tracks"]["children"][0]["children"][0]
+                          ["media_references"]["DEFAULT_MEDIA"]["available_range"])
+
+
+class Probe(unittest.TestCase):
+    def test_where_the_start_timecode_is_found(self):
+        video, data = {"codec_type": "video"}, {"codec_type": "data", "tags": {"timecode": "02:00:00:00"}}
+        self.assertEqual(core.start_timecode([video, data], {}), "02:00:00:00")
+        self.assertEqual(core.start_timecode([{**video, "tags": {"TIMECODE": "03:00:00;00"}}, data], {}), "03:00:00;00")
+        self.assertEqual(core.start_timecode([video], {"tags": {"timecode": "04:00:00:00"}}), "04:00:00:00")
+        self.assertIsNone(core.start_timecode([video], {"tags": {"timecode": "junk"}}))
+
 
 if __name__ == "__main__":
     unittest.main()

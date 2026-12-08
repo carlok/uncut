@@ -22,6 +22,7 @@ class RoundTrip(unittest.TestCase):
                            capture_output=True)
             edit = json.load(open(edit_path, encoding="utf-8"))
             segs = edit["segments"]
+            self.assertEqual(sorted(edit["rush_info"]), sorted(edit["rushes"]))
             self.assertEqual(len(segs), len(truth), [(s["final_in"], s["kind"]) for s in segs])
             for s, t in zip(segs, truth):
                 self.assertAlmostEqual(s["final_in"], t["final_in"], delta=0.08)
@@ -42,6 +43,17 @@ class RoundTrip(unittest.TestCase):
             p = subprocess.run([sys.executable, "-m", "uncut", "verify", edit_path, out], cwd=ROOT,
                                capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stdout)
+
+
+class Timecode(unittest.TestCase):
+    def test_the_start_timecode_written_by_ffmpeg_is_read_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, rate, tc in (("a.mov", "25", "10:00:00:00"), ("b.mp4", "30000/1001", "01:00:00;00"),
+                                   ("c.mkv", "30000/1001", "01:00:00;00"), ("d.mp4", "25", None)):
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc=s=160x90:r={rate}:d=1",
+                                *(["-timecode", tc] if tc else []), f"{d}/{name}"], check=True)
+                with self.subTest(name=name):
+                    self.assertEqual(core.probe(f"{d}/{name}")["timecode"], tc)
 
 
 if __name__ == "__main__":

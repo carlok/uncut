@@ -54,6 +54,18 @@ def snap_fps(fps, tol=0.01):
     return near if abs(near - fps) / near <= tol else fps
 
 
+def start_timecode(streams, fmt):
+    """The timecode of a file's first frame, as written ("01:00:00:00", ";" before the frames for drop-frame), or None.
+    MOV and MP4 put it on the video stream and on a tmcd data stream, MXF on the container, MKV in capitals on either."""
+    video = [s for s in streams if s.get("codec_type") == "video"][:1]
+    data = [s for s in streams if s.get("codec_type") == "data"]
+    for tags in [s.get("tags", {}) for s in video + data] + [fmt.get("tags", {})]:
+        for k, v in tags.items():
+            if k.lower() == "timecode" and re.fullmatch(r"\d\d[:;.]\d\d[:;.]\d\d[:;.]\d\d", v.strip()):
+                return v.strip()
+    return None
+
+
 def probe(path):
     p = run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path])
     if p.returncode:
@@ -89,6 +101,7 @@ def probe(path):
         "height": int(v["height"]),
         "has_audio": any(s["codec_type"] == "audio" for s in j["streams"]),
         "subtitle_streams": [s["index"] for s in j["streams"] if s["codec_type"] == "subtitle"],
+        "timecode": start_timecode(j["streams"], j.get("format", {})),
     }
 
 
@@ -710,6 +723,7 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
                 break
     return {"final": {k: finfo[k] for k in ("path", "duration", "fps", "width", "height", "has_audio")},
             "rushes": [r["path"] for r in rushes], "segments": segs, "subtitles": cues,
+            "rush_info": {r["path"]: {k: r[k] for k in ("timecode", "fps", "duration")} for r in rushes},
             "params": {"sample_fps": fps, "match_dist": match_dist}}
 
 
@@ -905,10 +919,47 @@ def diff_report(ops):
     return "\n".join(L) + "\n"
 
 
-def _tc(frames, fps):
+def drop_rate(fps):
+    """Drop-frame timecode exists only at 29.97 and 59.94."""
+    return any(abs(fps - n * 1000 / 1001) < 0.01 for n in (30, 60))
+
+
+def _tc(frames, fps, drop=False):
+    """Frame count to timecode, wrapping at 24 hours. Drop-frame skips frame numbers (not frames): the first 2 of every
+    minute (4 at 59.94), except each tenth minute, so that the clock keeps up with real time."""
     n = int(round(fps))
     f = int(round(frames))
-    return f"{f // (n * 3600):02d}:{f // (n * 60) % 60:02d}:{f // n % 60:02d}:{f % n:02d}"
+    if drop:
+        d = n // 15
+        per_min, per_10 = n * 60 - d, n * 600 - 9 * d
+        f %= per_10 * 144
+        tens, rest = divmod(f, per_10)
+        f += 9 * d * tens + (d * ((rest - d) // per_min) if rest >= d else 0)
+    else:
+        f %= n * 86400
+    return f"{f // (n * 3600):02d}:{f // (n * 60) % 60:02d}:{f // n % 60:02d}{';' if drop else ':'}{f % n:02d}"
+
+
+def tc_frames(tc, fps):
+    """(frame count, is drop-frame) for a timecode string at this rate; the inverse of _tc."""
+    h, m, sec, f = (int(x) for x in re.split("[:;.]", tc))
+    n = int(round(fps))
+    drop = tc[-3] in ";." and drop_rate(fps)
+    total = (h * 3600 + m * 60 + sec) * n + f
+    if drop:
+        minutes = h * 60 + m
+        total -= n // 15 * (minutes - minutes // 10)
+    return total, drop
+
+
+def _source_clock(edit, path):
+    """How to count a source file's frames: (rate, number of its first frame, drop-frame). Edit files written before
+    rush_info, and the export itself (unmatched parts), count from zero at the export's rate."""
+    info = edit.get("rush_info", {}).get(path)
+    if info is None:
+        return edit["final"]["fps"], 0, False
+    start, drop = tc_frames(info["timecode"], info["fps"]) if info.get("timecode") else (0, False)
+    return info["fps"], start, drop
 
 
 def _reel(path, used):
@@ -921,23 +972,28 @@ def _reel(path, used):
 
 
 def to_edl(edit, title=None):
-    """CMX3600 EDL, non-drop-frame at the final's frame rate. Source timecode is time from the start of
-    each rush; unmatched parts point at the export itself (reel FINAL) so the list still covers the timeline."""
+    """CMX3600 EDL. Source timecode is each rush's own: its start timecode plus the position in the file, counted at its
+    rate, drop-frame where the rush is. Record timecode starts at zero at the final's rate, drop-frame if that rate has
+    it and a rush used does. Unmatched parts point at the export itself (reel FINAL) so the list covers the timeline."""
     fps = edit["final"]["fps"]
-    fr = lambda t: t * fps
-    used, L = {}, [f"TITLE: {title or os.path.splitext(os.path.basename(edit['final']['path']))[0]}",
-                   "FCM: NON-DROP FRAME", ""]
-    for n, s in enumerate(edit["segments"], 1):
-        if s["final_out"] - s["final_in"] <= 0:
-            continue
+    segs = [(n, s) for n, s in enumerate(edit["segments"], 1) if s["final_out"] - s["final_in"] > 0]
+    rec_drop = drop_rate(fps) and any(_source_clock(edit, s["rush"])[2] for _, s in segs if s["kind"] == "matched")
+    rec = lambda t: _tc(t * fps, fps, rec_drop)
+    used, L, mode = {}, [f"TITLE: {title or os.path.splitext(os.path.basename(edit['final']['path']))[0]}"], None
+    for n, s in segs:
         if s["kind"] == "matched":
             reel, path, a, b, sp = _reel(s["rush"], used), s["rush"], s["src_in"], s["src_out"], s["speed"]
+            rate, start, drop = _source_clock(edit, path)
         else:
             reel, path, a, b, sp = "FINAL", edit["final"]["path"], s["final_in"], s["final_out"], 1.0
-        L.append(f"{n:03d}  {reel:<8} B     C        {_tc(fr(a), fps)} {_tc(fr(b), fps)} "
-                 f"{_tc(fr(s['final_in']), fps)} {_tc(fr(s['final_out']), fps)}")
+            rate, start, drop = fps, 0, rec_drop
+        if drop != mode:  # the frame code mode applies to every event after the line
+            L += [f"FCM: {'DROP FRAME' if drop else 'NON-DROP FRAME'}"] + ([""] if mode is None else [])
+            mode = drop
+        src = lambda t: _tc(start + t * rate, rate, drop)
+        L.append(f"{n:03d}  {reel:<8} B     C        {src(a)} {src(b)} {rec(s['final_in'])} {rec(s['final_out'])}")
         if abs(sp - 1) > 0.01:
-            L.append(f"M2   {reel:<8} {fps * sp:05.1f}                {_tc(fr(a), fps)}")
+            L.append(f"M2   {reel:<8} {fps * sp:05.1f}                {src(a)}")
         L.append(f"* FROM CLIP NAME: {os.path.basename(path)}")
         if s["kind"] != "matched":
             L.append("* UNMATCHED: no rush found for this part; it points at the export itself")
@@ -950,10 +1006,11 @@ def to_edl(edit, title=None):
 
 
 def to_otio(edit):
-    """OpenTimelineIO JSON (Timeline.1) with one video track; speed changes become LinearTimeWarp."""
-    fps = edit["final"]["fps"]
-    rt = lambda sec: {"OTIO_SCHEMA": "RationalTime.1", "rate": fps, "value": round(sec * fps, 3)}
-    rng = lambda a, d: {"OTIO_SCHEMA": "TimeRange.1", "start_time": rt(a), "duration": rt(d)}
+    """OpenTimelineIO JSON (Timeline.1) with one video track; speed changes become LinearTimeWarp. A clip's source_range
+    is on its media's clock (start timecode included), as is the media's available_range."""
+    rt = lambda value, rate: {"OTIO_SCHEMA": "RationalTime.1", "rate": rate, "value": round(value, 3)}
+    rng = lambda a, d, rate, start: {"OTIO_SCHEMA": "TimeRange.1", "start_time": rt(start + a * rate, rate),
+                                     "duration": rt(d * rate, rate)}
     kids = []
     for s in edit["segments"]:
         d = s["final_out"] - s["final_in"]
@@ -963,16 +1020,19 @@ def to_otio(edit):
         path = s["rush"] if matched else edit["final"]["path"]
         a = s["src_in"] if matched else s["final_in"]
         sp = s["speed"] if matched else 1.0
+        rate, start, _ = _source_clock(edit, path)
+        info = edit.get("rush_info", {}).get(path)
         meta = {"uncut": {"kind": s["kind"], "confidence": s.get("confidence"),
                           "subtitles": [c["text"] for c in edit.get("subtitles", []) if c.get("segment") == s["index"]]}}
         kids.append({
             "OTIO_SCHEMA": "Clip.2", "name": os.path.basename(path) + ("" if matched else " (unmatched)"),
-            "source_range": rng(a, d),  # duration is time on the track; the source used is d * time_scalar
+            "source_range": rng(a, d, rate, start),  # duration is time on the track; source used is d * time_scalar
             "effects": [{"OTIO_SCHEMA": "LinearTimeWarp.1", "name": "speed", "effect_name": "LinearTimeWarp",
                          "time_scalar": sp, "metadata": {}}] if abs(sp - 1) > 0.01 else [],
             "markers": [], "enabled": True, "metadata": meta,
             "media_references": {"DEFAULT_MEDIA": {"OTIO_SCHEMA": "ExternalReference.1", "name": os.path.basename(path),
-                                                   "target_url": os.path.abspath(path), "available_range": None,
+                                                   "target_url": os.path.abspath(path), 
+                                                   "available_range": rng(0, info["duration"], rate, start) if info else None,
                                                    "available_image_bounds": None, "metadata": {}}},
             "active_media_reference_key": "DEFAULT_MEDIA"})
     track = {"OTIO_SCHEMA": "Track.1", "name": "V1", "kind": "Video", "children": kids, "markers": [],
