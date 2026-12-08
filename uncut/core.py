@@ -967,7 +967,7 @@ def to_otio(edit):
                           "subtitles": [c["text"] for c in edit.get("subtitles", []) if c.get("segment") == s["index"]]}}
         kids.append({
             "OTIO_SCHEMA": "Clip.2", "name": os.path.basename(path) + ("" if matched else " (unmatched)"),
-            "source_range": rng(a, d * sp),
+            "source_range": rng(a, d),  # duration is time on the track; the source used is d * time_scalar
             "effects": [{"OTIO_SCHEMA": "LinearTimeWarp.1", "name": "speed", "effect_name": "LinearTimeWarp",
                          "time_scalar": sp, "metadata": {}}] if abs(sp - 1) > 0.01 else [],
             "markers": [], "enabled": True, "metadata": meta,

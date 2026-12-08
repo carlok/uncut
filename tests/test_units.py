@@ -91,5 +91,21 @@ class Scoring(unittest.TestCase):
         self.assertEqual(got, given)
 
 
+def seg(i, t0, t1, a, speed=1.0, rush="/r/a.mov"):
+    return {"index": i, "kind": "matched", "rush": rush, "final_in": t0, "final_out": t1, "src_in": a,
+            "src_out": a + (t1 - t0) * speed, "speed": speed, "confidence": 1.0}
+
+
+class Export(unittest.TestCase):
+    def edit(self, *segs):
+        return {"final": {"path": "/r/final.mp4", "fps": FPS}, "segments": list(segs), "subtitles": []}
+
+    def test_otio_clip_duration_is_the_time_on_the_track(self):
+        e = self.edit(seg(1, 0, 2, 10), seg(2, 2, 4, 20, 2.0), seg(3, 4, 6, 30, 0.5))
+        clips = core.to_otio(e)["tracks"]["children"][0]["children"]
+        self.assertEqual([c["source_range"]["duration"]["value"] for c in clips], [2 * FPS] * 3)
+        self.assertEqual([[f["time_scalar"] for f in c["effects"]] for c in clips], [[], [2.0], [0.5]])
+
+
 if __name__ == "__main__":
     unittest.main()
