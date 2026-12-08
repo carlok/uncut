@@ -29,6 +29,7 @@ def main(argv=None):
     v = sub.add_parser("verify", help="SSIM of each segment, original vs rebuilt")
     v.add_argument("edit")
     v.add_argument("rebuilt")
+    v.add_argument("--strict", action="store_true", help="exit 1 on degraded segments too, not only on low ones")
     x = sub.add_parser("export", help="write the recovered edit as an EDL (CMX3600) or OpenTimelineIO file")
     x.add_argument("edit")
     x.add_argument("--format", choices=("edl", "otio"), default="edl")
@@ -74,9 +75,12 @@ def main(argv=None):
     else:
         edit = json.load(open(args.edit))
         bad = 0
+        fails = ("low", "degraded") if args.strict else ("low",)
         for x in core.verify(edit, args.rebuilt):
-            flag = "" if x["ssim"] and x["ssim"] > 0.9 else "  <-- low"
-            bad += bool(flag)
+            flag = "" if x["verdict"] == "ok" else f"  <-- {x['verdict']}"
+            if x["best_shift"]:
+                flag += f" (fits better {x['best_shift']:+d} frames)"
+            bad += x["verdict"] in fails
             print(f"segment {x['segment']:>3} {x['kind']:<9} ssim={x['ssim']}{flag}")
         sys.exit(1 if bad else 0)
 

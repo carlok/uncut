@@ -819,28 +819,58 @@ def render(edit, out, workdir, log=lambda *_: None):
     return out
 
 
-def ssim(final, rebuilt, t0, t1):
+def ssim(final, rebuilt, t0, t1, shift=0.0):
+    """SSIM of final's t0..t1 against rebuilt's, or against the rebuilt's picture `shift` seconds later."""
     crop = f"crop=iw:floor(ih*{CROP_TOP}):0:0"
     # The window is in the final's own time, the same time analyze reports, and both streams are shifted by the same
     # amount. Do not move each stream's first frame to zero: a final whose picture starts at 0.04 s (B-frame delay,
     # audio that starts earlier) would then be compared one frame off, and on fast-moving shots one frame is enough to
     # drop SSIM to 0.5. render() writes its first frame at 0, so the two agree.
-    chain = lambda i: (f"[{i}:v]trim=start={t0:.3f}:end={t1:.3f},setpts=PTS-{t0:.3f}/TB,"
-                       f"scale=320:-2,{crop}")
+    chain = lambda i, d: (f"[{i}:v]trim=start={t0 + d:.3f}:end={t1 + d:.3f},setpts=PTS-{t0 + d:.3f}/TB,"
+                          f"scale=320:-2,{crop}")
     p = run(["ffmpeg", "-v", "info", "-i", final, "-i", rebuilt, "-lavfi",
-             f"{chain(0)}[a];{chain(1)}[b];[a][b]ssim", "-f", "null", "-"])
+             f"{chain(0, 0)}[a];{chain(1, shift)}[b];[a][b]ssim", "-f", "null", "-"])
     m = re.search(r"All:([0-9.]+)", p.stderr.decode())
     return float(m.group(1)) if m else None
 
 
+OK_SSIM = 0.9
+DEGRADED_SSIM = 0.7  # on the real-footage benchmark correct segments score 0.80 and up, wrong pictures 0.63 and less
+SHIFTS = (-5, -2, -1, 1, 2, 5)  # frames
+TRIM = 5  # frames left out at each end of a segment, so that a shifted window stays inside it
+BETTER = 0.01
+
+
+def verdict(score, aligned, shifted):
+    """"ok", "degraded" (the right pictures at the right time, of lower quality) or "low". `aligned` and `shifted` are
+    the scores of the trimmed window, in place and moved by a few frames; None and [] if it was not measured."""
+    if score is None:
+        return "low"
+    if score > OK_SSIM:
+        return "ok"
+    if score >= DEGRADED_SSIM and aligned is not None and shifted and None not in shifted:
+        if max(shifted) - aligned <= BETTER:
+            return "degraded"
+    return "low"
+
+
 def verify(edit, rebuilt):
     res = []
-    half = 0.5 / edit["final"]["fps"]  # window edges at mid-frame, so timestamp rounding cannot shift a frame
-    for s in edit["segments"]:
-        if s["final_out"] - s["final_in"] < 0.2:
-            continue
-        v = ssim(edit["final"]["path"], rebuilt, s["final_in"] - half, s["final_out"] - half)
-        res.append({"segment": s["index"], "kind": s["kind"], "ssim": v})
+    final, fps = edit["final"]["path"], edit["final"]["fps"]
+    half = 0.5 / fps  # window edges at mid-frame, so timestamp rounding cannot shift a frame
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        for s in edit["segments"]:
+            if s["final_out"] - s["final_in"] < 0.2:
+                continue
+            t0, t1 = s["final_in"] - half, s["final_out"] - half
+            v = ssim(final, rebuilt, t0, t1)
+            aligned, shifted = None, []
+            a, b = t0 + TRIM / fps, t1 - TRIM / fps
+            if v is not None and DEGRADED_SSIM <= v <= OK_SSIM and b - a >= TRIM / fps:
+                aligned, *shifted = pool.map(lambda k: ssim(final, rebuilt, a, b, k / fps), (0, *SHIFTS))
+            res.append({"segment": s["index"], "kind": s["kind"], "ssim": v, "verdict": verdict(v, aligned, shifted),
+                        "best_shift": max(zip(shifted, SHIFTS))[1] if shifted and None not in shifted and
+                        max(shifted) - aligned > BETTER else 0})
     return res
 
 

@@ -43,6 +43,23 @@ class RoundTrip(unittest.TestCase):
             p = subprocess.run([sys.executable, "-m", "uncut", "verify", edit_path, out], cwd=ROOT,
                                capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stdout)
+            names = sorted(edit["rushes"])
+            for name, change in (("3 frames late", 3 / edit["final"]["fps"]), ("2 s late", 2.0), ("other rush", None)):
+                wrong = json.loads(json.dumps(edit))
+                for s in wrong["segments"]:
+                    if s["kind"] != "matched":
+                        continue
+                    if change is None:
+                        s["rush"] = names[(names.index(s["rush"]) + 1) % len(names)]
+                    else:
+                        s["src_in"], s["src_out"] = s["src_in"] + change, s["src_out"] + change
+                core.render(wrong, out, d, lambda *_: None)
+                got = {r["segment"]: r["verdict"] for r in core.verify(wrong, out) if r["kind"] == "matched"}
+                with self.subTest(wrong=name):
+                    if change is None:
+                        self.assertEqual(set(got.values()), {"low"}, got)
+                    else:  # not every segment shows it (see HANDOFF), but the edit as a whole must not pass
+                        self.assertIn("low", got.values(), got)
 
 
 class Timecode(unittest.TestCase):

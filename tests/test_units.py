@@ -147,6 +147,16 @@ class Export(unittest.TestCase):
                           ["media_references"]["DEFAULT_MEDIA"]["available_range"])
 
 
+class Verdict(unittest.TestCase):
+    def test_rule(self):
+        for score, aligned, shifted, want in (
+                (0.95, None, [], "ok"), (0.8, 0.8, [0.7, 0.805], "degraded"), (0.8, 0.8, [0.7, 0.83], "low"),
+                (0.65, 0.65, [0.2], "low"), (0.8, None, [], "low"), (0.8, 0.8, [0.7, None], "low"),
+                (None, None, [], "low")):
+            with self.subTest(score=score, shifted=shifted):
+                self.assertEqual(core.verdict(score, aligned, shifted), want)
+
+
 class Probe(unittest.TestCase):
     def test_where_the_start_timecode_is_found(self):
         video, data = {"codec_type": "video"}, {"codec_type": "data", "tags": {"timecode": "02:00:00:00"}}

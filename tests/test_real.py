@@ -44,6 +44,10 @@ class RealFootage(unittest.TestCase):
                         # all come back exact except the 2x clip of the degraded export: its pixels favour 1.987x
                         if (video, t["speed"]) != ("v2.mkv", 2.0):
                             self.assertEqual(seg["speed"], t["speed"], video)
+                if video == "v2.mkv":  # heavily compressed, so some segments score under 0.9; none may be "low"
+                    core.render(e, f"{d}/rebuilt.mp4", d, lambda *_: None)
+                    verdicts = [r["verdict"] for r in core.verify(e, f"{d}/rebuilt.mp4")]
+                    self.assertNotIn("low", verdicts)
 
 
 if __name__ == "__main__":
