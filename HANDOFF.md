@@ -25,10 +25,11 @@ snap or frame-exact) -> edge refine on pixels -> retimed clips take a nearby rou
 Rush indexing, the source check and the edge refinement run in a thread pool (`--jobs`); the result does not depend on it.
 
 Known weak spots / next steps, in priority order:
-0. OPEN BUG, older than the changes of December 2026: in the Docker image (Debian ffmpeg 7.1.6) the Matroska export
-   `v2.mkv` of the real test comes out with cuts one frame late and `verify` fails six segments; Homebrew's 9.0.2 and
-   the MP4 export are fine. `v2.mkv` has packets out of pts order and ms timestamps; look at how `frame_pixels`/the
-   fps filter label frames there. `tests.test_real` runs on the host only, which is why CI never saw it.
+0. Clock (fixed): times count from the first picture frame. ffmpeg counts `-ss` and filter timestamps from the start of
+   the file, so `lead(path)` is added to every seek and taken off every timestamp read back (scene cuts, subtitles,
+   `verify`'s trim, mkv duration). Any new ffmpeg call that deals in times must do the same. It had shown as cuts one
+   frame late and six `low` segments on `v2.mkv` in the container only, because ffmpeg 7.1.6 reports that file as
+   starting at -0.023 s (AAC priming) and 9.0.2 at 0. `tests.test_roundtrip.LateStart` forces it on any build.
 1. Real footage: the benchmark (see State) and `tests/make_hard.py` (dissolve, locked-off, letterbox, similar takes,
    five minutes; results in the README). Still open: camera originals, and an EDL with timecode opened in a real editor.
    Five-minute cuts (seeds 1-4) went from 95-99% to 99.75-100% of frames right with three fixes: `exact=1` on the 78%

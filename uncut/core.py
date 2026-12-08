@@ -54,6 +54,24 @@ def snap_fps(fps, tol=0.01):
     return near if abs(near - fps) / near <= tol else fps
 
 
+_LEADS = {}
+
+
+def lead(path):
+    """Seconds from the start of the file to its first picture. Sound often starts first (AAC priming, many cameras),
+    and ffmpeg counts -ss and filter timestamps from the start of the file. Every time uncut reports counts from the
+    first picture instead, so this is added to each seek and taken off each timestamp read back."""
+    st = os.stat(path)
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if key not in _LEADS:
+        p = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                 "stream=start_time:format=start_time", "-of", "json", path])
+        j = json.loads(p.stdout or b"{}")
+        at = lambda d: float(d.get("start_time", 0)) if d.get("start_time") not in (None, "N/A") else 0.0
+        _LEADS[key] = max(at((j.get("streams") or [{}])[0]) - at(j.get("format", {})), 0.0)
+    return _LEADS[key]
+
+
 def start_timecode(streams, fmt):
     """The timecode of a file's first frame, as written ("01:00:00:00", ";" before the frames for drop-frame), or None.
     MOV and MP4 put it on the video stream and on a tmcd data stream, MXF on the container, MKV in capitals on either."""
@@ -92,7 +110,8 @@ def probe(path):
                 ends.append(float(t) + (float(d) if d not in ("", "N/A") else 1 / fps))
             except ValueError:
                 continue
-        dur = max(ends) if ends else float(j["format"].get("duration") or 0)
+        first = float(v["start_time"]) if v.get("start_time") not in (None, "N/A") else 0.0
+        dur = max(ends) - first if ends else float(j["format"].get("duration") or 0)
     return {
         "path": path,
         "duration": dur,
@@ -137,7 +156,7 @@ def frame_features(path, start, dur, fps):
     vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0:exact=1,"
           f"scale={HASH_W}:{HASH_H}:flags=area,format=gray")
     # seek 1 ms early so a start that sits on a frame (give or take float error) keeps that frame
-    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}"]
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start + lead(path) - 0.001, 0):.4f}"]
     if dur is not None:
         cmd += ["-t", f"{dur:.4f}"]
     cmd += ["-i", path, "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
@@ -175,20 +194,21 @@ def l1(a, b):
 def scene_cuts(path, thr=0.3):
     p = run(["ffmpeg", "-v", "info", "-i", path, "-an", "-vf",
              getattr(path, "pre", "") + f"select='gt(scene,{thr})',showinfo", "-f", "null", "-"])
-    return [float(m) for m in re.findall(r"pts_time:([0-9.]+)", p.stderr.decode())]
+    first = lead(path)
+    return [max(float(m) - first, 0.0) for m in re.findall(r"pts_time:([0-9.]+)", p.stderr.decode())]
 
 
 def read_srt(path, stream_index):
     p = run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:{stream_index}", "-f", "srt", "-"])
-    cues = []
+    cues, first = [], lead(path)  # cue times count from the start of the file
     for block in re.split(r"\n\s*\n", p.stdout.decode("utf-8", "replace").strip()):
         lines = block.strip().splitlines()
         for i, ln in enumerate(lines):
             m = re.match(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", ln)
             if m:
                 g = [int(x) for x in m.groups()]
-                cues.append({"start": g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
-                             "end": g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000,
+                cues.append({"start": round(max(g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000 - first, 0), 3),
+                             "end": round(max(g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000 - first, 0), 3),
                              "text": " ".join(lines[i + 1:]).strip()})
                 break
     return cues
@@ -446,7 +466,7 @@ PIX_W, PIX_H = 48, 36
 def frame_pixels(path, start, dur, fps):
     """Like frame_hashes but returns small grayscale images, for frame-exact alignment."""
     vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0:exact=1,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
-    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}", "-t", f"{dur:.4f}", "-i", path,
+    cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start + lead(path) - 0.001, 0):.4f}", "-t", f"{dur:.4f}", "-i", path,
            "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
     data = run(cmd).stdout
     n = PIX_W * PIX_H
@@ -915,7 +935,7 @@ def render(edit, out, workdir, log=lambda *_: None):
             g += (f";[0:a]asetpts=PTS-STARTPTS,atrim=start={max(ss, 0) - seek:.6f},asetpts=PTS-STARTPTS,"
                   f"{atempo_chain(a)},{tail}" if infos[src]["has_audio"]
                   else f";anullsrc=r=48000:cl=stereo,{tail}")  # a rush without sound under a final with sound
-        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{seek:.4f}", "-t", f"{dur * a + 1:.4f}", "-i", src,
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{max(seek + lead(src) - 0.001, 0):.4f}", "-t", f"{dur * a + 1:.4f}", "-i", src,
                "-filter_complex", g, "-map", "[v]"]
         cmd += ["-map", "[a]"] if f["has_audio"] else ["-an"]
         cmd += ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-bf", "0", "-pix_fmt", "yuv420p"]
@@ -951,8 +971,9 @@ def ssim(final, rebuilt, t0, t1, shift=0.0, picture=None):
     # Seek to a couple of seconds before the window, so a late segment does not decode the whole file to get there.
     # After -ss the timestamps count from the seek point, hence the subtraction.
     at = [max(int(t0 + d) - 2, 0) for d in (0, shift)]
-    chain = lambda i, d: (f"[{i}:v]trim=start={t0 + d - at[i]:.3f}:end={t1 + d - at[i]:.3f},"
-                          f"setpts=PTS-{t0 + d - at[i]:.3f}/TB,{bars}scale=320:-2,{crop}")
+    off = [lead(path) - at[i] for i, path in enumerate((final, rebuilt))]  # picture time to filter time, per input
+    chain = lambda i, d: (f"[{i}:v]trim=start={t0 + d + off[i]:.3f}:end={t1 + d + off[i]:.3f},"
+                          f"setpts=PTS-({t0 + d + off[i]:.3f})/TB,{bars}scale=320:-2,{crop}")
     p = run(["ffmpeg", "-v", "info", "-ss", str(at[0]), "-i", final, "-ss", str(at[1]), "-i", rebuilt, "-lavfi",
              f"{chain(0, 0)}[a];{chain(1, shift)}[b];[a][b]ssim", "-f", "null", "-"])
     m = re.search(r"All:([0-9.]+)", p.stderr.decode())

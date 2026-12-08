@@ -41,12 +41,10 @@ class Benchmark(unittest.TestCase):
         return out, core.verify(e2, out)
 
     def test_r5_seed_2_stays_on_the_right_stretch(self):
-        # R5 is a zooming Sierpinski carpet, self-similar. With seed 2 the 32x18 fingerprint alone put the last clip
-        # (R5 17.5-19.0) on R5 9.6-11.1; check_sources has to move it back (HANDOFF 1c).
+        # R5 is a zooming Sierpinski carpet, self-similar. With seed 2 the 32x18 fingerprint alone once put the last clip
+        # (R5 17.5-19.0) on R5 9.6-11.1 (HANDOFF 1c). check_sources, which moves such a run, has its own unit test.
         with tempfile.TemporaryDirectory() as d:
-            lines = []
-            _, e2 = self.trace(d, 2, lines.append)
-            self.assertTrue(any("fits better than" in ln for ln in lines), "the source check did not move any run")
+            _, e2 = self.trace(d, 2)
             _, v = self.rebuild(d, e2)
             self.assertTrue(all(x["ssim"] > 0.9 for x in v), v)
 
@@ -65,7 +63,8 @@ class Benchmark(unittest.TestCase):
             _, v = self.rebuild(d, e2)
             edl = core.to_edl(e2)
             self.assertEqual(sum(1 for ln in edl.splitlines() if ln[:3].isdigit()), len(e2["segments"]))
-            self.assertIn("00:00:01:24 00:00:06:00 00:00:00:00 00:00:04:01", edl)  # first event, 25 fps timecode
+            # first event, 25 fps timecode: exactly the plan, R1 from 2 s for 4 s
+            self.assertIn("00:00:02:00 00:00:06:00 00:00:00:00 00:00:04:00", edl)
             otio = core.to_otio(e2)
             self.assertEqual(len(otio["tracks"]["children"][0]["children"]), len(e2["segments"]))
             self.assertTrue(all(x["ssim"] > 0.9 for x in v), v)

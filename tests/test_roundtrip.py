@@ -74,6 +74,38 @@ class RoundTrip(unittest.TestCase):
                         self.assertIn("low", got.values(), got)
 
 
+class LateStart(unittest.TestCase):
+    """Sound that starts before the picture (AAC priming, many cameras) puts the first frame after the start of the
+    file. Times in the edit count from the first frame, in the export and in the rushes alike."""
+
+    def test_a_picture_that_starts_late_changes_nothing(self):
+        def ff(*a):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
+
+        def delayed(video, out, by):  # the same pictures, starting `by` seconds after the sound
+            ff("-itsoffset", str(by), "-i", video, "-f", "lavfi", "-t", "20", "-i", "sine", "-map", "0:v", "-map", "1:a",
+               "-c:v", "copy", "-c:a", "aac", "-shortest", out)
+
+        with tempfile.TemporaryDirectory() as d:
+            for n, src in (("a", "testsrc2=s=320x180:r=25"), ("b", "mandelbrot=s=320x180:r=25")):
+                ff("-f", "lavfi", "-i", src, "-t", "12", "-pix_fmt", "yuv420p", f"{d}/{n}.mp4")
+            ff("-ss", "2", "-t", "3", "-i", f"{d}/a.mp4", "-ss", "4", "-t", "3", "-i", f"{d}/b.mp4", "-filter_complex",
+               "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-crf", "20", f"{d}/cut.mp4")
+            delayed(f"{d}/cut.mp4", f"{d}/final.mkv", 0.12)
+            delayed(f"{d}/b.mp4", f"{d}/b_late.mkv", 0.2)
+            e = core.analyze(f"{d}/final.mkv", [f"{d}/a.mp4", f"{d}/b_late.mkv"])
+            got = [(os.path.basename(s["rush"]) if s["kind"] == "matched" else None, s["final_in"], s["final_out"],
+                    s.get("src_in")) for s in e["segments"]]
+            self.assertEqual([g[0] for g in got], ["a.mp4", "b_late.mkv"], got)
+            for (_, t0, t1, src), want in zip(got, ((0.0, 3.0, 2.0), (3.0, 6.0, 4.0))):
+                for value, true in zip((t0, t1, src), want):
+                    self.assertAlmostEqual(value, true, delta=0.021, msg=got)
+            core.render(e, f"{d}/rebuilt.mp4", f"{d}/parts")
+            res = core.verify(e, f"{d}/rebuilt.mp4")
+            self.assertEqual([r["verdict"] for r in res], ["ok", "ok"], res)
+            self.assertGreater(min(r["ssim"] for r in res), 0.95, res)
+
+
 class Scale(unittest.TestCase):
     def test_a_downscaled_copy_lines_up_to_the_frame_on_a_slow_pan(self):
         # 534 and 268 rows: an inexact crop keeps 416/534 of one picture and 208/268 of the other, and on a vertical

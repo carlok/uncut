@@ -125,6 +125,18 @@ class Scoring(unittest.TestCase):
         self.assertIsNone(self.cut_between("final:1.0", START, 2.0))  # both runs say the same: nothing changes
         self.assertIsNone(self.cut_between("cut:2.0:40.0", 20.0, 2.0))  # the second run's source is not what is shown
 
+    def test_a_run_on_the_wrong_stretch_is_moved_to_the_one_its_samples_vote_for(self):
+        ts = [k / 4 for k in range(8)]
+        index = [([], [picture(round(j / 4 * FPS)) for j in range(64)])]
+        feats = [(t, 0, picture(round((START + t) * FPS))) for t in ts]
+        short = [[(0, round((START + t) * 4))] for t in ts]  # the shortlists know the right place
+        for held, moved in ((START + 3.0, True), (START, False)):
+            run, lines = core.Run(0, ts, [held + t for t in ts], [0.5] * 8), []
+            core.check_sources("final:1.0", [run], short, feats, index, [{"path": "rush"}], 4.0, FPS, lines.append)
+            with self.subTest(held=held):
+                self.assertAlmostEqual(run.fit()[1], START, delta=0.5 / FPS)
+                self.assertEqual(any("fits better than" in ln for ln in lines), moved)
+
 
 def seg(i, t0, t1, a, speed=1.0, rush="/r/a.mov"):
     return {"index": i, "kind": "matched", "rush": rush, "final_in": t0, "final_out": t1, "src_in": a,

@@ -52,9 +52,11 @@ docker run --rm -v "$PWD":/work uncut analyze final.mkv rushes/ -o edit.json
 podman run --rm -v "$PWD":/work:Z uncut export edit.json --format edl
 ```
 
-On the MP4 export of the real-footage test, Debian's ffmpeg 7.1.6 in the container gives the same cuts as Homebrew's
-9.0.2 on the host. On the Matroska export `v2` it does not: cuts come out one frame late and `verify` fails six
-segments. That is an open bug; use a host ffmpeg for `.mkv` exports until it is fixed.
+On both exports of the real-footage test, Debian's ffmpeg 7.1.6 in the container gives the same edit as Homebrew's
+9.0.2 on the host.
+
+All times in an edit count from the first picture frame, of the export and of each rush. Sound often starts a little
+earlier (AAC does), which moves ffmpeg's own timestamps; `uncut` takes that out.
 
 ## Where this came from
 
