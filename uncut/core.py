@@ -105,12 +105,36 @@ def probe(path):
     }
 
 
+class Cropped(str):
+    """A path whose picture sits between black bars: every decode below cuts them off first."""
+
+    def __new__(cls, path, picture):
+        self = super().__new__(cls, path)
+        self.pre = "crop={}:{}:{}:{},".format(*picture)
+        return self
+
+
+def find_bars(path, width, height, shapes, tol=0.03):
+    """The picture inside the black bars of `path` as [w, h, x, y], or None. Only when the frame as a whole has the
+    shape of no rush (width/height in `shapes`) and the picture inside the bars has: a dark scene must not be cropped."""
+    like = lambda a: any(abs(a - b) <= tol * b for b in shapes)
+    if like(width / height):
+        return None
+    p = run(["ffmpeg", "-v", "info", "-i", path, "-an", "-sn", "-vf", "cropdetect=limit=24:round=2:reset=0",
+             "-f", "null", "-"])
+    found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", p.stderr.decode(errors="replace"))
+    if not found:
+        return None
+    w, h, x, y = (int(v) for v in found[-1])  # with reset=0 the last line covers the whole video
+    return [w, h, x, y] if like(w / h) else None
+
+
 def frame_features(path, start, dur, fps):
     """Return [(time, hash, pixels)] for frames sampled at `fps` from start to start+dur.
 
     pixels is a small grayscale image (the top of the frame only); hash is a difference
     hash of it, used to shortlist candidates cheaply."""
-    vf = (f"fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,"
+    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,"
           f"scale={HASH_W}:{HASH_H}:flags=area,format=gray")
     # seek 1 ms early so a start that sits on a frame (give or take float error) keeps that frame
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}"]
@@ -150,7 +174,7 @@ def l1(a, b):
 
 def scene_cuts(path, thr=0.3):
     p = run(["ffmpeg", "-v", "info", "-i", path, "-an", "-vf",
-             f"select='gt(scene,{thr})',showinfo", "-f", "null", "-"])
+             getattr(path, "pre", "") + f"select='gt(scene,{thr})',showinfo", "-f", "null", "-"])
     return [float(m) for m in re.findall(r"pts_time:([0-9.]+)", p.stderr.decode())]
 
 
@@ -421,7 +445,7 @@ PIX_W, PIX_H = 48, 36
 
 def frame_pixels(path, start, dur, fps):
     """Like frame_hashes but returns small grayscale images, for frame-exact alignment."""
-    vf = (f"fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
+    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}", "-t", f"{dur:.4f}", "-i", path,
            "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
     data = run(cmd).stdout
@@ -662,6 +686,10 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
     finfo = probe(final)
     rushes = [probe(p) for p in rush_paths]
     log(f"final: {finfo['duration']:.2f}s {finfo['width']}x{finfo['height']} @ {finfo['fps']:.2f}")
+    picture = find_bars(final, finfo["width"], finfo["height"], [r["width"] / r["height"] for r in rushes])
+    if picture:
+        log("black bars around the picture: matching the {}x{} inside them (at {},{})".format(*picture))
+        final = Cropped(final, picture)
     log("indexing rushes")
     index = build_rush_index(rushes, fps, log, mapper)
     log("fingerprinting final")
@@ -721,7 +749,10 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
                     c["src_start"] = round(s["src_in"] + (c["start"] - s["final_in"]) * s["speed"], 3)
                     c["src_end"] = round(s["src_in"] + (c["end"] - s["final_in"]) * s["speed"], 3)
                 break
-    return {"final": {k: finfo[k] for k in ("path", "duration", "fps", "width", "height", "has_audio")},
+    shown = {k: finfo[k] for k in ("path", "duration", "fps", "width", "height", "has_audio")}
+    if picture:
+        shown["picture"] = picture
+    return {"final": shown,
             "rushes": [r["path"] for r in rushes], "segments": segs, "subtitles": cues,
             "rush_info": {r["path"]: {k: r[k] for k in ("timecode", "fps", "duration")} for r in rushes},
             "params": {"sample_fps": fps, "match_dist": match_dist}}
@@ -767,14 +798,16 @@ def render(edit, out, workdir, log=lambda *_: None):
     The rebuilt picture sits on the frame grid of the final: each segment is cut to exactly the number of frames the
     final has there, so the first frame is at 0 and there are no holes or drift. That matters because `verify` pairs
     frames by time, and one frame of error on a fast-moving shot is enough to drop SSIM to 0.5. Two things keep it
-    exact. Parts are written with PCM sound (an AAC part is longer than its picture by the encoder padding, which
+    exact. Parts are MOV, whose clock holds the frame times exactly (Matroska rounds them to the millisecond, which adds
+    up to half a frame after a few minutes of 24 fps cuts), written with PCM sound (an AAC part is longer than its picture by the encoder padding, which
     moves every later part) and without B-frames (no start delay), and are joined by a stream copy; the sound is
     encoded to AAC once, at the join. And each part is its own ffmpeg process with one input: seeking into the final
     and joining it with the concat filter in one graph hangs ffmpeg 7.1."""
     f = edit["final"]
     W, H, F = f["width"], f["height"], f["fps"]
+    w, h, x, y = f.get("picture") or (W, H, "(ow-iw)/2", "(oh-ih)/2")  # where the rushes sit in the frame
     os.makedirs(workdir, exist_ok=True)
-    parts, has_sound = [], {}
+    parts, infos = [], {}
     for s in edit["segments"]:
         n = round(s["final_out"] * F) - round(s["final_in"] * F)  # frames of the final this segment covers
         if n <= 0:
@@ -784,17 +817,25 @@ def render(edit, out, workdir, log=lambda *_: None):
             src, ss, a = s["rush"], s["src_in"], s["speed"]
         else:
             src, ss, a = f["path"], s["final_in"], 1.0
-        part = os.path.join(workdir, f"part{s['index']:03d}.mkv")
-        g = (f"[0:v]setpts=(PTS-STARTPTS)/{a},scale={W}:{H}:force_original_aspect_ratio=decrease,"
-             f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={F},"
+        part = os.path.join(workdir, f"part{s['index']:03d}.mov")
+        # an unmatched part comes from the final itself, bars and all
+        box = (w, h, x, y) if s["kind"] == "matched" else (W, H, "(ow-iw)/2", "(oh-ih)/2")
+        place = (f"scale={box[0]}:{box[1]}:force_original_aspect_ratio=decrease,"
+                 f"pad={box[0]}:{box[1]}:(ow-iw)/2:(oh-ih)/2,pad={W}:{H}:{box[2]}:{box[3]}" if box[0] != W or box[1] != H
+                 else f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2")
+        g = (f"[0:v]setpts=(PTS-STARTPTS)/{a},{place},setsar=1,format=yuv420p,fps={F},"
              f"tpad=stop_mode=clone:stop_duration=1,trim=end_frame={n},setpts=PTS-STARTPTS[v]")
+        if src not in infos:
+            infos[src] = probe(src)
+        # -ss keeps the first frame at or after the time given, so ask half a frame early to get the frame nearest to
+        # src_in (one that sits a hair before it would be lost). The sound is trimmed back to src_in itself.
+        seek = max(ss - 0.5 / infos[src]["fps"], 0)
         if f["has_audio"]:
-            if src not in has_sound:
-                has_sound[src] = probe(src)["has_audio"]
             tail = f"aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={dur:.6f},asetpts=PTS-STARTPTS[a]"
-            g += (f";[0:a]asetpts=PTS-STARTPTS,{atempo_chain(a)},{tail}" if has_sound[src]
+            g += (f";[0:a]asetpts=PTS-STARTPTS,atrim=start={max(ss, 0) - seek:.6f},asetpts=PTS-STARTPTS,"
+                  f"{atempo_chain(a)},{tail}" if infos[src]["has_audio"]
                   else f";anullsrc=r=48000:cl=stereo,{tail}")  # a rush without sound under a final with sound
-        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{max(ss, 0):.4f}", "-t", f"{dur * a + 1:.4f}", "-i", src,
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{seek:.4f}", "-t", f"{dur * a + 1:.4f}", "-i", src,
                "-filter_complex", g, "-map", "[v]"]
         cmd += ["-map", "[a]"] if f["has_audio"] else ["-an"]
         cmd += ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-bf", "0", "-pix_fmt", "yuv420p"]
@@ -819,16 +860,20 @@ def render(edit, out, workdir, log=lambda *_: None):
     return out
 
 
-def ssim(final, rebuilt, t0, t1, shift=0.0):
+def ssim(final, rebuilt, t0, t1, shift=0.0, picture=None):
     """SSIM of final's t0..t1 against rebuilt's, or against the rebuilt's picture `shift` seconds later."""
     crop = f"crop=iw:floor(ih*{CROP_TOP}):0:0"
+    bars = "crop={}:{}:{}:{},".format(*picture) if picture else ""  # identical black bars would flatter any score
     # The window is in the final's own time, the same time analyze reports, and both streams are shifted by the same
     # amount. Do not move each stream's first frame to zero: a final whose picture starts at 0.04 s (B-frame delay,
     # audio that starts earlier) would then be compared one frame off, and on fast-moving shots one frame is enough to
     # drop SSIM to 0.5. render() writes its first frame at 0, so the two agree.
-    chain = lambda i, d: (f"[{i}:v]trim=start={t0 + d:.3f}:end={t1 + d:.3f},setpts=PTS-{t0 + d:.3f}/TB,"
-                          f"scale=320:-2,{crop}")
-    p = run(["ffmpeg", "-v", "info", "-i", final, "-i", rebuilt, "-lavfi",
+    # Seek to a couple of seconds before the window, so a late segment does not decode the whole file to get there.
+    # After -ss the timestamps count from the seek point, hence the subtraction.
+    at = [max(int(t0 + d) - 2, 0) for d in (0, shift)]
+    chain = lambda i, d: (f"[{i}:v]trim=start={t0 + d - at[i]:.3f}:end={t1 + d - at[i]:.3f},"
+                          f"setpts=PTS-{t0 + d - at[i]:.3f}/TB,{bars}scale=320:-2,{crop}")
+    p = run(["ffmpeg", "-v", "info", "-ss", str(at[0]), "-i", final, "-ss", str(at[1]), "-i", rebuilt, "-lavfi",
              f"{chain(0, 0)}[a];{chain(1, shift)}[b];[a][b]ssim", "-f", "null", "-"])
     m = re.search(r"All:([0-9.]+)", p.stderr.decode())
     return float(m.group(1)) if m else None
@@ -856,18 +901,18 @@ def verdict(score, aligned, shifted):
 
 def verify(edit, rebuilt):
     res = []
-    final, fps = edit["final"]["path"], edit["final"]["fps"]
+    final, fps, picture = edit["final"]["path"], edit["final"]["fps"], edit["final"].get("picture")
     half = 0.5 / fps  # window edges at mid-frame, so timestamp rounding cannot shift a frame
     with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
         for s in edit["segments"]:
             if s["final_out"] - s["final_in"] < 0.2:
                 continue
             t0, t1 = s["final_in"] - half, s["final_out"] - half
-            v = ssim(final, rebuilt, t0, t1)
+            v = ssim(final, rebuilt, t0, t1, picture=picture)
             aligned, shifted = None, []
             a, b = t0 + TRIM / fps, t1 - TRIM / fps
             if v is not None and DEGRADED_SSIM <= v <= OK_SSIM and b - a >= TRIM / fps:
-                aligned, *shifted = pool.map(lambda k: ssim(final, rebuilt, a, b, k / fps), (0, *SHIFTS))
+                aligned, *shifted = pool.map(lambda k: ssim(final, rebuilt, a, b, k / fps, picture), (0, *SHIFTS))
             res.append({"segment": s["index"], "kind": s["kind"], "ssim": v, "verdict": verdict(v, aligned, shifted),
                         "best_shift": max(zip(shifted, SHIFTS))[1] if shifted and None not in shifted and
                         max(shifted) - aligned > BETTER else 0})

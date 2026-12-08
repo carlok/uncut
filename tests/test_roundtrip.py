@@ -43,6 +43,18 @@ class RoundTrip(unittest.TestCase):
             p = subprocess.run([sys.executable, "-m", "uncut", "verify", edit_path, out], cwd=ROOT,
                                capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stdout)
+            # the same export between black bars, a shape none of the rushes has, must be traced the same way
+            boxed = f"{d}/boxed.mkv"
+            subprocess.run(["ffmpeg", "-v", "error", "-i", f"{d}/final.mkv", "-vf",
+                            "pad=iw:trunc(ih*2/3)*2:0:(oh-ih)/2", "-c:v", "libx264", "-crf", "20", "-c:a", "copy",
+                            "-sn", boxed], check=True)
+            e = core.analyze(boxed, edit["rushes"])
+            self.assertIn("picture", e["final"])
+            self.assertNotIn("picture", edit["final"])
+            self.assertEqual([(s["kind"], s.get("rush"), round(s.get("src_in", 0))) for s in e["segments"]],
+                             [(s["kind"], s.get("rush"), round(s.get("src_in", 0))) for s in segs])
+            core.render(e, out, d, lambda *_: None)
+            self.assertNotIn("low", [r["verdict"] for r in core.verify(e, out)])
             names = sorted(edit["rushes"])
             for name, change in (("3 frames late", 3 / edit["final"]["fps"]), ("2 s late", 2.0), ("other rush", None)):
                 wrong = json.loads(json.dumps(edit))
@@ -60,6 +72,38 @@ class RoundTrip(unittest.TestCase):
                         self.assertEqual(set(got.values()), {"low"}, got)
                     else:  # not every segment shows it (see HANDOFF), but the edit as a whole must not pass
                         self.assertIn("low", got.values(), got)
+
+
+class Render(unittest.TestCase):
+    def test_many_short_cuts_stay_on_the_frame_grid(self):
+        with tempfile.TemporaryDirectory() as d:
+            for fps in (24.0, 30000 / 1001):
+                rate = "24" if fps == 24 else "30000/1001"
+                rush = f"{d}/r{int(fps)}.mp4"
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=160x90:r={rate}:d=20", "-f",
+                                "lavfi", "-i", "sine=d=20", "-shortest", rush], check=True)
+                n, count = 7, 60  # frames a cut, cuts
+                # each src_in sits a hair after a frame, where seeking to it exactly would skip that frame
+                segs = [{"index": i, "kind": "matched", "rush": rush, "speed": 1.0, "final_in": i * n / fps,
+                         "final_out": (i + 1) * n / fps, "src_in": (5 * i) / fps + 0.002,
+                         "src_out": (5 * i + n) / fps + 0.002} for i in range(count)]
+                e = {"final": {"path": rush, "width": 160, "height": 90, "fps": fps, "has_audio": True},
+                     "segments": segs}
+                core.render(e, f"{d}/out.mp4", f"{d}/parts{int(fps)}")
+                got = core.frame_pixels(f"{d}/out.mp4", 0, 100, fps)
+                want = core.frame_pixels(rush, 0, 20, fps)
+                times = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                        "packet=pts_time", "-of", "csv=p=0", f"{d}/out.mp4"], capture_output=True,
+                                       text=True, check=True).stdout.split()
+                with self.subTest(fps=fps):
+                    self.assertEqual(len(times), n * count)
+                    self.assertLess(max(abs(float(t.strip(",")) * fps - i) for i, t in enumerate(sorted(
+                        times, key=lambda x: float(x.strip(","))))), 0.05)
+                    for i in range(count):  # the first frame of each cut is the rush frame it names
+                        a = got[i * n][1]
+                        near = min((5 * i - 1, 5 * i, 5 * i + 1), key=lambda k: core.ssd(a, want[k][1])
+                                   if 0 <= k < len(want) else 1e18)
+                        self.assertEqual(near, 5 * i, f"cut {i}")
 
 
 class Timecode(unittest.TestCase):
