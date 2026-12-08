@@ -13,7 +13,7 @@ FCM: NON-DROP FRAME
 * FROM CLIP NAME: bridge.mp4
 * CONFIDENCE: 0.95
 * SUBTITLE: That is not what I heard
-004  TRIO     B     C        00:00:01:00 00:00:03:13 00:00:11:00 00:00:13:13
+004  TRIO     B     C        00:00:01:00 00:00:03:12 00:00:11:00 00:00:13:13
 * FROM CLIP NAME: trio.mp4
 * CONFIDENCE: 0.93
 * SUBTITLE: Believe what you want
@@ -47,7 +47,7 @@ M2   BRIDGE   012.5                00:00:08:00
 * FROM CLIP NAME: sniper.mp4
 * CONFIDENCE: 0.97
 * SUBTITLE: Nobody follows us
-013  STREET   B     C        00:00:24:00 00:00:27:13 00:00:41:00 00:00:44:13
+013  STREET   B     C        00:00:24:00 00:00:27:12 00:00:41:00 00:00:44:13
 * FROM CLIP NAME: street.mp4
 * CONFIDENCE: 0.89
 * SUBTITLE: Not tonight

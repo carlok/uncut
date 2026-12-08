@@ -59,13 +59,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 50.0
+                "rate": 24.0,
+                "value": 48.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 125.0
+                "rate": 24.0,
+                "value": 120.0
               }
             },
             "effects": [],
@@ -86,7 +86,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "street.mp4",
                 "target_url": "real/rushes/street.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 734.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -100,13 +112,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 25.0
+                "rate": 24.0,
+                "value": 24.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 100.0
+                "rate": 24.0,
+                "value": 96.0
               }
             },
             "effects": [],
@@ -126,7 +138,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "bridge.mp4",
                 "target_url": "real/rushes/bridge.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 341.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -140,13 +164,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 25.0
+                "rate": 24.0,
+                "value": 24.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 63.0
+                "rate": 24.0,
+                "value": 60.48
               }
             },
             "effects": [],
@@ -166,7 +190,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "trio.mp4",
                 "target_url": "real/rushes/trio.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 331.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -180,13 +216,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 50.0
+                "rate": 24.0,
+                "value": 48.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 100.0
+                "rate": 24.0,
+                "value": 96.0
               }
             },
             "effects": [],
@@ -204,7 +240,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "robot.mp4",
                 "target_url": "real/rushes/robot.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 382.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -218,13 +266,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 75.0
+                "rate": 24.0,
+                "value": 72.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 125.0
+                "rate": 24.0,
+                "value": 120.0
               }
             },
             "effects": [],
@@ -244,7 +292,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "office.mp4",
                 "target_url": "real/rushes/office.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 545.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -258,13 +318,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 350.0
+                "rate": 24.0,
+                "value": 336.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 37.0
+                "rate": 24.0,
+                "value": 35.52
               }
             },
             "effects": [],
@@ -282,7 +342,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "street.mp4",
                 "target_url": "real/rushes/street.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 734.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -296,13 +368,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 425.0
+                "rate": 24.0,
+                "value": 408.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 50.0
+                "rate": 24.0,
+                "value": 48.0
               }
             },
             "effects": [],
@@ -320,7 +392,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "street.mp4",
                 "target_url": "real/rushes/street.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 734.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -334,13 +418,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 351.0
+                "rate": 24.0,
+                "value": 336.96
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 149.025
+                "rate": 24.0,
+                "value": 72.0
               }
             },
             "effects": [
@@ -368,7 +452,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "office.mp4",
                 "target_url": "real/rushes/office.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 545.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -382,13 +478,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 199.5
+                "rate": 24.0,
+                "value": 191.52
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 50.0
+                "rate": 24.0,
+                "value": 96.0
               }
             },
             "effects": [
@@ -414,7 +510,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "bridge.mp4",
                 "target_url": "real/rushes/bridge.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 341.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -428,13 +536,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 200.0
+                "rate": 24.0,
+                "value": 192.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 100.0
+                "rate": 24.0,
+                "value": 96.0
               }
             },
             "effects": [],
@@ -454,7 +562,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "trio.mp4",
                 "target_url": "real/rushes/trio.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 331.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -468,13 +588,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 200.0
+                "rate": 24.0,
+                "value": 192.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 100.0
+                "rate": 24.0,
+                "value": 96.0
               }
             },
             "effects": [],
@@ -494,7 +614,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "sniper.mp4",
                 "target_url": "real/rushes/sniper.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 336.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }
@@ -508,13 +640,13 @@
               "OTIO_SCHEMA": "TimeRange.1",
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 600.0
+                "rate": 24.0,
+                "value": 576.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
-                "rate": 25.0,
-                "value": 88.0
+                "rate": 24.0,
+                "value": 84.48
               }
             },
             "effects": [],
@@ -534,7 +666,19 @@
                 "OTIO_SCHEMA": "ExternalReference.1",
                 "name": "street.mp4",
                 "target_url": "real/rushes/street.mp4",
-                "available_range": null,
+                "available_range": {
+                  "OTIO_SCHEMA": "TimeRange.1",
+                  "start_time": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 0.0
+                  },
+                  "duration": {
+                    "OTIO_SCHEMA": "RationalTime.1",
+                    "rate": 24.0,
+                    "value": 734.0
+                  }
+                },
                 "available_image_bounds": null,
                 "metadata": {}
               }

@@ -251,6 +251,38 @@
       "src_end": 27.0
     }
   ],
+  "rush_info": {
+    "real/rushes/bridge.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 14.208333
+    },
+    "real/rushes/office.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 22.708333
+    },
+    "real/rushes/robot.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 15.916667
+    },
+    "real/rushes/sniper.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 14.0
+    },
+    "real/rushes/street.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 30.583333
+    },
+    "real/rushes/trio.mp4": {
+      "timecode": null,
+      "fps": 24.0,
+      "duration": 13.791667
+    }
+  },
   "params": {
     "sample_fps": 4.0,
     "match_dist": 0.8

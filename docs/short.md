@@ -15,7 +15,7 @@ cd bench_real
 python -m uncut analyze v1.mp4 rushes/ -o edit_v1.json
 python -m uncut analyze v2.mkv rushes/ -o edit_v2.json
 python -m uncut render  edit_v2.json -o rebuilt_v2.mp4
-python -m uncut verify  edit_v2.json rebuilt_v2.mp4 > verify_v2.txt    # exits 1: three segments score under 0.9
+python -m uncut verify  edit_v2.json rebuilt_v2.mp4 > verify_v2.txt    # three segments score under 0.9 ("degraded")
 cd ..
 ```
 

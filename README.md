@@ -16,7 +16,7 @@ python -m uncut analyze final.mkv rushes/ -o edit.json   # also writes edit.md; 
 python -m uncut export  edit.json --format edl           # CMX3600 EDL for Premiere, Resolve, Avid...
 python -m uncut export  edit.json --format otio          # OpenTimelineIO JSON
 python -m uncut render  edit.json -o rebuilt.mp4          # rebuild from the rushes
-python -m uncut verify  edit.json rebuilt.mp4             # SSIM per segment, exit 1 if any is below 0.9
+python -m uncut verify  edit.json rebuilt.mp4             # SSIM per segment, ok / degraded / low; exit 1 on low
 python -m uncut diff    edit_v1.json edit_v2.json         # how a later export differs from the original cut
 ```
 
@@ -27,6 +27,19 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 | 0 | 0:00.00–0:03.04 | B.mp4 | 0:02.96–0:06.00 | 1x | 0.94 | Hello from rush B |
 | 1 | 0:03.04–0:04.56 | ? | ? | | | Title card words |
 | 4 | 0:09.56–0:13.56 | A.mp4 | 0:12.00–0:20.00 | 2x | 0.97 | Fast part |
+
+`verify` gives each segment a verdict:
+
+- `ok`: SSIM above 0.9;
+- `degraded`: 0.7 to 0.9, and moving the rebuilt picture by 1, 2 or 5 frames either way does not fit better. This is
+  what a correct segment of a heavily compressed export looks like;
+- `low`: anything else. If another offset fits better, it is printed.
+
+It exits 1 if any segment is `low`; with `--strict`, on `degraded` too. `degraded` is not proof: a very similar take, or
+the right shot at the wrong moment when little changes in it, can score that way (see [Limits](#limits-read-these)).
+
+`export` uses each rush's start timecode (MOV, MP4, MXF, MKV), drop-frame included, and counts source frames at the
+rush's own rate. Edit files written by older versions export as before: from zero, at the final's rate.
 
 ## Docker or Podman
 
@@ -70,7 +83,7 @@ degraded and re-cut export, with the answer known in advance.
 
 ## How it works
 
-1. Fingerprint every rush and the export: a 32x18 grayscale image of the top 78% of the frame (so captions
+1. If the export has black bars and its shape inside them is that of a rush, cut them off. Fingerprint every rush and the export: a 32x18 grayscale image of the top 78% of the frame (so captions
    at the bottom are ignored), plus a difference hash of it for cheap shortlisting.
 2. For each sample of the export, shortlist the nearest rush frames by hash, then compare pixels after
    removing brightness and contrast, so a re-encode, a grade or a different resolution does not matter.
@@ -136,15 +149,14 @@ cut inside a clip. The tool is given only the export and the rushes. Results are
 - all 9 subtitle cues land on the right segment;
 - the EDL carries both speed changes as `M2` lines and the OTIO has 13 clips.
 
-`verify` exits 1 on `v2`: segments 5, 6 and 8 score 0.85, 0.80 and 0.88. Two of those are not reconstruction
-errors. `tests/oracle_check.py` renders the true plan with the same code and scores it the same way: it gets 0.85
-and 0.80 on segments 5 and 6 too, and matches the recovered edit to four decimals on 11 of 13 segments. So the
-ceiling comes from the export. It is not timing: a strip of the picture with no caption or watermark scores best at
-zero frames of offset on every segment. Nor is it the colour grade: matching the export's brightness, contrast and
-colour first raises SSIM by 0.007 at most. What is left is the compression (half size, crf 34) and what is drawn on
-top, which `render` does not redo. Segment 8 is a small real error: the 2x
-clip is recovered at 1.987x with its in-point 0.04 s late, and the true plan scores 0.90 there against 0.88. Table
-in `examples/real/oracle_vs_recovered.md`.
+`verify` passes `v2` (exit 0) with segments 5, 6 and 8 as `degraded`, at SSIM 0.85, 0.80 and 0.88. `tests/oracle_check.py`
+renders the true plan with the same code and scores it the same way: it gets 0.85 and 0.80 on segments 5 and 6 too, and
+matches the recovered edit to four decimals on 11 of 13 segments. So the ceiling comes from the export. It is not
+timing: a strip of the picture with no caption or watermark scores best at zero frames of offset on every segment. Nor
+is it the colour grade: matching the export's brightness, contrast and colour first raises SSIM by 0.007 at most. What
+is left is the compression (half size, crf 34) and what is drawn on top, which `render` does not redo. Segment 8 is a
+small real error: the 2x clip is recovered at 1.987x with its in-point 0.04 s late, and the true plan scores 0.90 there
+against 0.88. Table in `examples/real/oracle_vs_recovered.md`.
 
 **The film is not in this repository.** It is *Tears of Steel*, (c) Blender Foundation | [mango.blender.org](https://mango.blender.org/),
 licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). To rebuild the benchmark, download the 720p
@@ -156,6 +168,17 @@ python tests/make_real.py tears_of_steel_720p.mov bench_real      # needs ImageM
 python tests/score.py bench_real
 ```
 
+`tests/make_hard.py` builds harder cases from the same film and prints what comes out:
+
+| case | result |
+|---|---|
+| one-second cross-dissolve | both rushes found; one hard cut, 0.12 s after the middle of the dissolve |
+| locked-off camera (a skyline with a rocket rising) | found, in point exact |
+| letterboxed export (1280x534 inside 1280x720) | exact, after the bar removal this case led to |
+| two nearly identical takes | the right one is found; `verify` would accept the other as `degraded` (0.82) |
+| two other similar pairs | the right one is found; `verify` rejects the other (0.43, 0.62) |
+| five-minute export, 75 clips, 9 one-minute rushes | 74 right (worst 0.08 s), one reported as unmatched; two other segments come out at 1.08x and 0.96x, which `verify` marks `low`. `analyze` 33 s, `verify` 8 s |
+
 `tests/test_real.py` does the same end to end and is skipped unless `UNCUT_REAL_SOURCE` points at the file. The
 shot table in `tests/make_real.py` is tied to that exact file. `examples/real/compare.jpg` contains a few frames
 from the film, under the same licence.
@@ -163,13 +186,16 @@ from the film, under the same licence.
 ## Limits (read these)
 
 - Tested on synthetic projects (`tests/`) and on six shots of one live-action film (above). Not yet tried on camera
-  originals, on longer material, or on cuts with dissolves. Every real shot so far has something moving in it; a
-  locked-off shot with nothing moving cannot be placed in time by picture alone.
+  originals, or on anything longer than five minutes. A shot where nothing at all moves cannot be placed in time by
+  picture alone.
+- `verify` averages over a segment, so a part of one can be wrong and hide in the mean. Small timing errors on slow
+  shots can still score above 0.9. On the real test, moving every in point 2 s late left 2 of 12 segments `degraded`
+  and the rest `low`.
 - Flat frames (title cards, black, fades) carry no signal and are reported as `unmatched`; they are copied from
   the final when you render.
 - Reframed, zoomed, mirrored, colour-graded or picture-in-picture footage is not matched; the fingerprint
   assumes the picture is geometrically the same as the rush.
-- Dissolves and other transitions blur the boundary; expect a frame or two of error there.
+- A dissolve comes back as a hard cut, a few frames from its middle, and is not reported as a transition.
 - Speed is estimated as one constant rate per segment. Ramps inside a segment are not modelled.
 - Cuts shorter than about 0.4 s may be merged into their neighbours at the default `--fps 4`; raise `--fps`
   if you need them (slower).
@@ -177,8 +203,8 @@ from the film, under the same licence.
   length. Fine for minutes of final over hours of rushes; not for a feature film.
 - Audio is not used to match. It is assumed to travel with its picture when rendering. Matching audio
   fingerprints would help most on static or dark shots and is the next obvious addition.
-- EDL source timecode is time from the start of each rush; real camera files often carry a start timecode
-  that you must add. Speed changes are written as `M2` lines. Colour, titles and transitions are not exported.
+- Timecode has been tested on files written by ffmpeg, not on camera originals, and no EDL that mixes frame rates or
+  drop and non-drop frame has been opened in an editing program. Speed changes are written as `M2` lines. Colour, titles and transitions are not exported.
 
 ## Test
 
