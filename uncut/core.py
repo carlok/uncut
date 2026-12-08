@@ -134,7 +134,7 @@ def frame_features(path, start, dur, fps):
 
     pixels is a small grayscale image (the top of the frame only); hash is a difference
     hash of it, used to shortlist candidates cheaply."""
-    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,"
+    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0:exact=1,"
           f"scale={HASH_W}:{HASH_H}:flags=area,format=gray")
     # seek 1 ms early so a start that sits on a frame (give or take float error) keeps that frame
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}"]
@@ -445,7 +445,7 @@ PIX_W, PIX_H = 48, 36
 
 def frame_pixels(path, start, dur, fps):
     """Like frame_hashes but returns small grayscale images, for frame-exact alignment."""
-    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
+    vf = (f"{getattr(path, 'pre', '')}fps={fps},crop=iw:floor(ih*{CROP_TOP}):0:0:exact=1,scale={PIX_W}:{PIX_H}:flags=area,format=gray")
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{max(start - 0.001, 0):.4f}", "-t", f"{dur:.4f}", "-i", path,
            "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-"]
     data = run(cmd).stdout
@@ -602,18 +602,84 @@ def check_sources(final, runs, short, feats, index, rushes, fps, ffps, log, mapp
                   for t, tr in zip(r.ts, r.tr)]
 
 
+HOLE_DIST = 0.2  # frame to frame: right pictures of a degraded export score 0.04 mostly, unrelated ones about 1.1
+
+
+def fill_holes(final, runs, feats, rushes, fps, ffps):
+    """Give unmatched samples beside a matched run to that run when the pictures agree frame for frame.
+
+    The matcher compares with rush frames taken 4 a second, so on fast movement the right answer can fall 3 frames from
+    every one of them and score as badly as an unrelated frame. The run next to the hole says where to look; there the
+    comparison is made at full rate. Flat frames stay unmatched."""
+    dt = 1.0 / fps
+    for i, r in enumerate(runs):
+        if r.file is None or len(r.ts) < 2:
+            continue
+        a, b = r.fit()
+        for j, end in ((i - 1, -1), (i + 1, 0)):  # the unmatched run before takes from its end, the one after its start
+            if not 0 <= j < len(runs) or runs[j].file is not None:
+                continue
+            u = runs[j]
+            while u.ts:
+                t = u.ts[end]
+                k = round(t * fps)
+                if abs(t - r.ts[0 if end else -1]) > 1.01 * dt or not 0 <= k < len(feats) \
+                        or feats[k][1].bit_count() < MIN_BITS:
+                    break
+                at_frame = math.ceil((t - 0.001) * ffps) / ffps  # label the frames with their own times
+                fin = [(x, nrm(px)) for x, px in frame_pixels(final, at_frame, dt, ffps)]
+                got = span_score(fin, rushes[r.file]["path"], a, b, ffps, margin=0.25, bound=HOLE_DIST) if fin else None
+                if got is None:
+                    break
+                u.ts.pop(end), u.tr.pop(end), u.dist.pop(end)
+                at = 0 if end else len(r.ts)
+                r.ts.insert(at, t), r.tr.insert(at, a * t + b), r.dist.insert(at, got[0])
+    return [r for r in runs if r.ts]
+
+
+def pixel_cut(final, rushes, A, B, tb, ffps, reach=0.75):
+    """The cut between matched runs A and B near tb, from the pictures: the time that splits the frames around tb into
+    those A's source explains and those B's does. None unless that is clear, so that the caller falls back on scene
+    detection. Scene detection alone goes wrong when a source has a cut of its own close to the editor's."""
+    lo = math.ceil(max(tb - reach, 0.0) * ffps - 1e-6) / ffps
+    fin = [(t, nrm(px)) for t, px in frame_pixels(final, lo, 2 * reach, ffps)]
+    quarter = len(fin) // 4
+    if quarter < 3:
+        return None
+    rows = []
+    for r, own in ((A, fin[:quarter]), (B, fin[-quarter:])):  # align each source where it is surely the one on screen
+        a, b = r.fit()
+        path, t0 = rushes[r.file]["path"], own[0][0]
+        r0 = max(math.floor((a * fin[0][0] + b - 0.35) * ffps) / ffps, 0.0)
+        rh = frame_pixels(path, r0, a * len(fin) / ffps + 0.8, ffps)  # one decode serves alignment and scoring
+        got = best_alignment(own, path, a, t0, a * t0 + b, ffps, margin=0.25, decoded=(r0, rh))
+        if got is None or got[0] > HOLE_DIST:
+            return None
+        start = got[1] + a * (fin[0][0] - t0)  # source time under the first frame of the window
+        at = [round((start + a * (t - fin[0][0]) - r0) * ffps) for t, _ in fin]
+        rows.append([l1(p, nrm(rh[i][1])) if 0 <= i < len(rh) else 2.0 for i, (_, p) in zip(at, fin)])
+    dA, dB = rows
+    k = min(range(1, len(fin)), key=lambda k: sum(dA[:k]) + sum(dB[k:]))
+    near = range(max(k - 3, 0), min(k + 3, len(fin)))
+    gain = sum(dB[i] - dA[i] if i < k else dA[i] - dB[i] for i in near) / len(near)
+    if sum(dA[:k]) / k > HOLE_DIST or sum(dB[k:]) / (len(fin) - k) > HOLE_DIST or gain < 0.1:
+        return None
+    return fin[k][0]
+
+
 ROUND_SPEEDS = (0.25, 0.5, 1.5, 2.0, 3.0, 4.0)
 
 
-def best_alignment(fin, rush_path, rate, t0, s_in, ffps, margin=0.2):
+def best_alignment(fin, rush_path, rate, t0, s_in, ffps, margin=0.2, decoded=None):
     """How well the pixels agree with source = start + rate * (final - t0), for the best start within `margin` seconds
     of s_in: (score, start) or None. A retimed line falls between rush frames, so starts are tried an eighth and three
     eighths of a frame either side of each frame. Those never put a sample exactly halfway between two rush frames,
-    where rounding noise, not the footage, would decide which one it is compared with."""
+    where rounding noise, not the footage, would decide which one it is compared with. `decoded` is (source time, frames)
+    when the caller has the rush frames already."""
     grid, reach = round(s_in * ffps), round(margin * ffps)
     first = max(grid - reach - 2, 0)
-    r0 = first / ffps
-    rh = frame_pixels(rush_path, r0, rate * (fin[-1][0] - t0) + 2 * margin + 0.3, ffps)
+    r0, rh = decoded or (first / ffps,
+                         frame_pixels(rush_path, first / ffps, rate * (fin[-1][0] - t0) + 2 * margin + 0.3, ffps))
     pixels, dist, tries = {}, {}, []
     for shift in range(-reach, reach + 1):
         for eighths in (-3, -1, 1, 3):
@@ -700,18 +766,32 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
     runs = merge_ramps(group_runs(samples, fps), fps)
     check_sources(final, runs, short, fh, index, rushes, fps, finfo["fps"], log, mapper)
     runs = grow_runs(runs, fh, index, fps)
+    runs = fill_holes(final, runs, fh, rushes, fps, finfo["fps"])
     # tiny runs (< 2 samples) carry too little evidence; fold them into unmatched
     for r in runs:
         if r.file is not None and len(r.ts) < 2:
             r.file = None
     cuts = scene_cuts(final)
     dt = 1.0 / fps
+
+    def between(p, q):
+        return pixel_cut(final, rushes, p, q, (p.ts[-1] + dt + q.ts[0]) / 2, finfo["fps"]) \
+            if p.file is not None and q.file is not None else None
+
+    # one unmatched sample between two matched runs is usually the sample that straddles their cut
+    straddling = [i for i in range(1, len(runs) - 1) if runs[i].file is None and len(runs[i].ts) == 1]
+    gone = {i for i, c in zip(straddling, mapper(lambda i: between(runs[i - 1], runs[i + 1]), straddling))
+            if c is not None}
+    runs = [r for i, r in enumerate(runs) if i not in gone]
     # boundaries between runs
     bounds = [0.0]
-    for p, q in zip(runs, runs[1:]):
+    pairs = list(zip(runs, runs[1:]))
+    for (p, q), exact in zip(pairs, mapper(lambda pq: between(*pq), pairs)):
         tb = (p.ts[-1] + dt + q.ts[0]) / 2
         snap = min(cuts, key=lambda c: abs(c - tb), default=None)
-        if snap is not None and abs(snap - tb) <= dt * 1.5:
+        if exact is not None:
+            tb = exact
+        elif snap is not None and abs(snap - tb) <= dt * 1.5:
             tb = snap
         elif p.file is not None and q.file is not None:
             log(f"  refining boundary near {tb:.2f}s")

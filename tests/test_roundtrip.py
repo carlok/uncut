@@ -74,6 +74,24 @@ class RoundTrip(unittest.TestCase):
                         self.assertIn("low", got.values(), got)
 
 
+class Scale(unittest.TestCase):
+    def test_a_downscaled_copy_lines_up_to_the_frame_on_a_slow_pan(self):
+        # 534 and 268 rows: an inexact crop keeps 416/534 of one picture and 208/268 of the other, and on a vertical
+        # pan that mismatch can be made up by being a frame or more off in time
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=gray:s=2560x1600:d=1,noise=alls=100:allf=u:all_seed=1,gblur=sigma=28,eq=contrast=6",
+                            "-frames:v", "1", f"{d}/still.png"], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-loop", "1", "-framerate", "24", "-t", "6", "-i",
+                            f"{d}/still.png", "-vf", "crop=2560:1068:0:n:exact=1,scale=1280:534,format=yuv420p", "-c:v", "libx264", "-crf", "12",
+                            f"{d}/rush.mp4"], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-ss", "2", "-t", "2", "-i", f"{d}/rush.mp4", "-vf",
+                            "scale=640:268", "-c:v", "libx264", "-crf", "20", f"{d}/final.mp4"], check=True)
+            fin = [(t, core.nrm(px)) for t, px in core.frame_pixels(f"{d}/final.mp4", 0, 2, 24)]
+            _, start = core.best_alignment(fin, f"{d}/rush.mp4", 1.0, 0.0, 2.0, 24)
+            self.assertAlmostEqual(start * 24, 48, delta=0.5)
+
+
 class Render(unittest.TestCase):
     def test_many_short_cuts_stay_on_the_frame_grid(self):
         with tempfile.TemporaryDirectory() as d:

@@ -52,9 +52,9 @@ docker run --rm -v "$PWD":/work uncut analyze final.mkv rushes/ -o edit.json
 podman run --rm -v "$PWD":/work:Z uncut export edit.json --format edl
 ```
 
-On the real-footage test, Debian's ffmpeg 7.1.6 in the container gave the same 13 segments and rushes as Homebrew's
-9.0.2 on the host. Final-time boundaries came out 0.02 to 0.04 s later, two source out points differed by 0.02 s,
-and the 2x clip came back at 1.998x instead of 1.987x, so expect a frame of difference between ffmpeg builds.
+On the MP4 export of the real-footage test, Debian's ffmpeg 7.1.6 in the container gives the same cuts as Homebrew's
+9.0.2 on the host. On the Matroska export `v2` it does not: cuts come out one frame late and `verify` fails six
+segments. That is an open bug; use a host ffmpeg for `.mkv` exports until it is fixed.
 
 ## Where this came from
 
@@ -93,9 +93,10 @@ degraded and re-cut export, with the answer known in advance.
 4. Re-score each run at full frame rate against the other sources its samples voted for, and move it only if
    another source fits clearly better. Four samples a second are too coarse to tell two stretches of a
    self-similar rush apart.
-5. Snap each cut to ffmpeg's scene detection or refine it frame by frame, then refine each segment's
-   source in/out against real pixels. A retimed clip that comes out near a round speed (0.5x, 2x...) takes that
-   speed if its pixels agree at least as well.
+5. Give unmatched samples beside a matched shot to that shot if the frames agree one for one (on fast movement all of
+   the 4 rush frames a second can be too far off). Put each cut where one source's frames hand over to the next's,
+   falling back on ffmpeg's scene detection, then refine each segment's source in/out against real pixels. A retimed
+   clip that comes out near a round speed (0.5x, 2x...) takes that speed if its pixels agree at least as well.
 6. Read the embedded subtitle stream and map each cue to rush and source time.
 
 ```mermaid
@@ -141,22 +142,19 @@ export `v2`: 640x268 instead of 1280x534, 25 fps instead of 24, crf 34, a colour
 captions (one mid-screen), an embedded subtitle track, two clips dropped, two trimmed, two swapped and one jump
 cut inside a clip. The tool is given only the export and the rushes. Results are in `examples/real/`:
 
-- all 13 clips of `v1` and all 12 of `v2` are recovered with in/out within 0.04 s; the title card is reported as
+- all 13 clips of `v1` and all 12 of `v2` are recovered with in/out within 0.02 s; the title card is reported as
   unmatched, as it should be;
-- the 0.5x clip comes back as exactly 0.5x in both exports and the 2x clip as 2x in `v1`; in the degraded `v2` the
-  2x clip comes back as 1.987x (its pixels fit that slightly better than 2x);
+- the 2x and 0.5x clips come back at exactly those speeds in both exports;
 - `diff v1 v2` reports the 2 dropped clips, the 2 trims, the swap, the jump cut and the extension;
 - all 9 subtitle cues land on the right segment;
 - the EDL carries both speed changes as `M2` lines and the OTIO has 13 clips.
 
-`verify` passes `v2` (exit 0) with segments 5, 6 and 8 as `degraded`, at SSIM 0.85, 0.80 and 0.88. `tests/oracle_check.py`
-renders the true plan with the same code and scores it the same way: it gets 0.85 and 0.80 on segments 5 and 6 too, and
-matches the recovered edit to four decimals on 11 of 13 segments. So the ceiling comes from the export. It is not
-timing: a strip of the picture with no caption or watermark scores best at zero frames of offset on every segment. Nor
-is it the colour grade: matching the export's brightness, contrast and colour first raises SSIM by 0.007 at most. What
-is left is the compression (half size, crf 34) and what is drawn on top, which `render` does not redo. Segment 8 is a
-small real error: the 2x clip is recovered at 1.987x with its in-point 0.04 s late, and the true plan scores 0.90 there
-against 0.88. Table in `examples/real/oracle_vs_recovered.md`.
+`verify` passes `v2` (exit 0) with segments 5 and 6 as `degraded`, at SSIM 0.85 and 0.80. `tests/oracle_check.py`
+renders the true plan with the same code and scores it the same way, and gets the same figure as the recovered edit to
+four decimals on all 13 segments. So the ceiling comes from the export. It is not timing: a strip of the picture with no
+caption or watermark scores best at zero frames of offset on every segment. Nor is it the colour grade: matching the
+export's brightness, contrast and colour first raises SSIM by 0.007 at most. What is left is the compression (half size,
+crf 34) and what is drawn on top, which `render` does not redo. Table in `examples/real/oracle_vs_recovered.md`.
 
 **The film is not in this repository.** It is *Tears of Steel*, (c) Blender Foundation | [mango.blender.org](https://mango.blender.org/),
 licensed [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). To rebuild the benchmark, download the 720p
@@ -177,7 +175,7 @@ python tests/score.py bench_real
 | letterboxed export (1280x534 inside 1280x720) | exact, after the bar removal this case led to |
 | two nearly identical takes | the right one is found; `verify` would accept the other as `degraded` (0.82) |
 | two other similar pairs | the right one is found; `verify` rejects the other (0.43, 0.62) |
-| five-minute export, 75 clips, 9 one-minute rushes | 74 right (worst 0.08 s), one reported as unmatched; two other segments come out at 1.08x and 0.96x, which `verify` marks `low`. `analyze` 33 s, `verify` 8 s |
+| four five-minute exports, 75 to 77 clips from 9 one-minute rushes (`UNCUT_SEED=1` to `4`) | 100, 100, 99.75 and 99.92% of frames trace to the right source within a frame and a half (black frames and the film's title card, reported unmatched by design, not counted). No wrong speeds. `analyze` 42 to 61 s |
 
 `tests/test_real.py` does the same end to end and is skipped unless `UNCUT_REAL_SOURCE` points at the file. The
 shot table in `tests/make_real.py` is tied to that exact file. `examples/real/compare.jpg` contains a few frames
@@ -251,7 +249,7 @@ and checks it too (`python tests/make_benchmark.py DIR 3` builds any other seed)
 ## Speed
 
 `analyze` runs its ffmpeg work in parallel (`--jobs`, by default one per CPU up to 8; the result does not depend on it).
-On an 11-core Mac the two real-footage exports (55 s and 44 s, against six rushes, 111 s in all) take about 10 s each. Most of
+On an 11-core Mac the two real-footage exports (55 s and 44 s, against six rushes, 111 s in all) take 13 to 15 s each. Most of
 that is ffmpeg decoding: matching takes about a second even with an hour of rushes.
 
 ## The explainer short

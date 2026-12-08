@@ -41,9 +41,7 @@ class RealFootage(unittest.TestCase):
                     self.assertAlmostEqual(seg["final_in"], t["final_in"], delta=0.1, msg=video)
                     if t["speed"] != 1:
                         self.assertAlmostEqual(seg["src_in"], t["src_in"], delta=0.04, msg=video)
-                        # all come back exact except the 2x clip of the degraded export: its pixels favour 1.987x
-                        if (video, t["speed"]) != ("v2.mkv", 2.0):
-                            self.assertEqual(seg["speed"], t["speed"], video)
+                        self.assertEqual(seg["speed"], t["speed"], video)
                 if video == "v2.mkv":  # heavily compressed, so some segments score under 0.9; none may be "low"
                     core.render(e, f"{d}/rebuilt.mp4", d, lambda *_: None)
                     verdicts = [r["verdict"] for r in core.verify(e, f"{d}/rebuilt.mp4")]

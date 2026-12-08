@@ -24,13 +24,17 @@ def picture(n):
 
 
 def fake_frame_pixels(path, start, dur, fps):
-    """path "rush" or "rush:N" (a rush that ends after N frames), or "final:R" (the rush retimed at rate R)."""
+    """path "rush" or "rush:N" (a rush that ends after N frames), "final:R" (the rush retimed at rate R), or "cut:T:S"
+    (the rush at START + t until final time T, then at S + t)."""
     kind, _, arg = path.partition(":")
     out = []
     for i in range(int(dur * fps + 0.5)):
         t = max(start, 0) + i / fps
         if kind == "final":
             n = math.floor((START + float(arg) * t) * FPS + 0.5)
+        elif kind == "cut":
+            at, then = (float(x) for x in arg.split(":"))
+            n = math.floor(((START if t < at - 1e-6 else then) + t) * FPS + 0.5)
         else:
             n = round(t * FPS)
             if arg and n >= int(arg):
@@ -89,6 +93,37 @@ class Scoring(unittest.TestCase):
         self.assertEqual(got, given)
         got, given = self.snap(2.0, START + 0.02, START + 6.0, duration=START + 5.5)  # would run off the rush
         self.assertEqual(got, given)
+
+    def holes(self, true_in, bits=200):
+        """Four unmatched samples before a run that starts at final 1.0 s and says source = `true_in` + final."""
+        h = (1 << bits) - 1
+        feats = [(k / 4, h, b"") for k in range(8)]
+        runs = [core.Run(None, [0.0, 0.25, 0.5, 0.75], [0.0] * 4, [0.8] * 4),
+                core.Run(0, [1.0, 1.25, 1.5], [true_in + t for t in (1.0, 1.25, 1.5)], [0.1] * 3)]
+        return core.fill_holes("final:1.0", runs, feats, [{"path": "rush"}], 4.0, FPS)
+
+    def test_a_run_takes_the_unmatched_samples_its_pixels_agree_with(self):
+        runs = self.holes(START)
+        self.assertEqual([(r.file, r.ts) for r in runs], [(0, [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5])])
+        self.assertEqual(runs[0].fit(), (1.0, START))
+
+    def test_a_hole_stays_when_the_pixels_do_not_agree_or_there_are_none(self):
+        for runs in (self.holes(START + 3.0), self.holes(START, bits=3)):  # another stretch; flat frames
+            self.assertEqual([r.file for r in runs], [None, 0])
+
+    def cut_between(self, final, b_second, guess):
+        line = lambda b, ts: core.Run(0, ts, [b + t for t in ts], [0.1] * len(ts))
+        return core.pixel_cut(final, [{"path": "rush"}], line(START, [0.0, 0.5, 1.0]), line(b_second, [2.5, 3.0]),
+                              guess, FPS)
+
+    def test_a_cut_is_put_where_one_source_hands_over_to_the_other(self):
+        for guess in (1.7, 2.0, 2.2):
+            with self.subTest(guess=guess):
+                self.assertAlmostEqual(self.cut_between("cut:2.0:20.0", 20.0, guess), 2.0, delta=0.5 / FPS)
+
+    def test_no_cut_is_claimed_without_evidence(self):
+        self.assertIsNone(self.cut_between("final:1.0", START, 2.0))  # both runs say the same: nothing changes
+        self.assertIsNone(self.cut_between("cut:2.0:40.0", 20.0, 2.0))  # the second run's source is not what is shown
 
 
 def seg(i, t0, t1, a, speed=1.0, rush="/r/a.mov"):

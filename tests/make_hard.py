@@ -115,7 +115,32 @@ def case_takes(src, out):
         check(wrong, out, "verify with the OTHER take")
 
 
-def case_long(src, out, seed=1):
+def frame_score(e, out, clips):
+    """(right, unmatched, wrong) over the export's frames that are not flat: right means the recovered edit shows the
+    true rush within a frame and a half."""
+    starts, t = [], 0.0
+    for p, ss, d in clips:
+        starts.append((t, t + d, p, ss))
+        t += d
+    right = unmatched = wrong = 0
+    for i, (_, h, _) in enumerate(core.frame_features(f"{out}/long.mp4", 0, None, FPS)):
+        if h.bit_count() < core.MIN_BITS:  # black and title cards: reported as unmatched by design
+            continue
+        at, mid = i / FPS, (i + 0.5) / FPS
+        a, _, p, ss = next((c for c in starts if c[0] <= at + 1e-6 < c[1]), starts[-1])
+        s = next((s for s in e["segments"] if s["final_in"] <= mid < s["final_out"]), None)
+        if s is None or s["kind"] != "matched":
+            unmatched += 1
+        elif s["rush"] == p and abs(s["src_in"] + (at - s["final_in"]) * s["speed"] - (ss + at - a)) <= 1.5 / FPS:
+            right += 1
+        else:
+            wrong += 1
+    return right, unmatched, wrong
+
+
+def case_long(src, out):
+    """UNCUT_SEED picks another cut (default 1)."""
+    seed = int(os.environ.get("UNCUT_SEED", "1"))
     rng = random.Random(seed)
     rushes = [rush(src, out, f"reel{i}", 30 + 60 * i, 60.0) for i in range(9)]
     clips = []
@@ -124,20 +149,14 @@ def case_long(src, out, seed=1):
         clips.append((rng.choice(rushes), round(rng.uniform(0, 59 - d) * FPS) / FPS, d))
     export(f"{out}/long.mp4", clips, vf="scale=640:-2", crf=30)
     total = sum(c[2] for c in clips)
-    print(f"  truth: {len(clips)} clips, {total:.0f}s, from 9 one-minute rushes")
+    print(f"  truth: seed {seed}, {len(clips)} clips, {total:.0f}s, from 9 one-minute rushes")
     e = trace(out, "long", rushes)
     json.dump(e, open(f"{out}/long.json", "w"), indent=1)
-    right, errs, t = 0, [], 0.0
-    for p, ss, d in clips:
-        best = max((s for s in e["segments"] if s["kind"] == "matched"),
-                   key=lambda s: min(t + d, s["final_out"]) - max(t, s["final_in"]))
-        src_at = best["src_in"] + (t + d / 2 - best["final_in"]) * best["speed"]  # source time shown mid-clip
-        if best["rush"] == p and abs(src_at - (ss + d / 2)) < 0.1:
-            right += 1
-            errs.append(abs(src_at - (ss + d / 2)))
-        t += d
-    print(f"  {right}/{len(clips)} clips right (mid-clip source time within 0.1s), worst {max(errs):.3f}s; "
-          f"{len(e['segments'])} segments")
+    right, unmatched, wrong = frame_score(e, out, clips)
+    n = right + unmatched + wrong
+    off = [s["speed"] for s in e["segments"] if s["kind"] == "matched" and s["speed"] != 1]
+    print(f"  frames right {right}/{n} ({100 * right / n:.2f}%), unmatched {unmatched}, wrong {wrong}; "
+          f"{len(e['segments'])} segments, speeds other than 1x: {off}")
     res = check(e, out)
     print("  verdicts:", {v: sum(r["verdict"] == v for r in res) for v in ("ok", "degraded", "low")})
 

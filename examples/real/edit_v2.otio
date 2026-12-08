@@ -74,7 +74,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.92,
+                "confidence": 0.93,
                 "subtitles": [
                   "Where were you last night",
                   "I was walking by the river"
@@ -127,7 +127,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.95,
+                "confidence": 0.96,
                 "subtitles": [
                   "That is not what I heard"
                 ]
@@ -179,7 +179,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.93,
+                "confidence": 0.94,
                 "subtitles": [
                   "Believe what you want"
                 ]
@@ -281,7 +281,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.76,
+                "confidence": 0.77,
                 "subtitles": [
                   "The train leaves at nine"
                 ]
@@ -383,7 +383,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.83,
+                "confidence": 0.84,
                 "subtitles": []
               }
             },
@@ -419,7 +419,7 @@
               "start_time": {
                 "OTIO_SCHEMA": "RationalTime.1",
                 "rate": 24.0,
-                "value": 336.96
+                "value": 336.0
               },
               "duration": {
                 "OTIO_SCHEMA": "RationalTime.1",
@@ -432,7 +432,7 @@
                 "OTIO_SCHEMA": "LinearTimeWarp.1",
                 "name": "speed",
                 "effect_name": "LinearTimeWarp",
-                "time_scalar": 1.987,
+                "time_scalar": 2.0,
                 "metadata": {}
               }
             ],
@@ -441,7 +441,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.77,
+                "confidence": 0.78,
                 "subtitles": [
                   "Then we have no time"
                 ]
@@ -501,7 +501,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.91,
+                "confidence": 0.93,
                 "subtitles": []
               }
             },
@@ -655,7 +655,7 @@
             "metadata": {
               "uncut": {
                 "kind": "matched",
-                "confidence": 0.89,
+                "confidence": 0.9,
                 "subtitles": [
                   "Not tonight"
                 ]

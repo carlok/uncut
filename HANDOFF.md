@@ -25,15 +25,18 @@ snap or frame-exact) -> edge refine on pixels -> retimed clips take a nearby rou
 Rush indexing, the source check and the edge refinement run in a thread pool (`--jobs`); the result does not depend on it.
 
 Known weak spots / next steps, in priority order:
+0. OPEN BUG, older than the changes of December 2026: in the Docker image (Debian ffmpeg 7.1.6) the Matroska export
+   `v2.mkv` of the real test comes out with cuts one frame late and `verify` fails six segments; Homebrew's 9.0.2 and
+   the MP4 export are fine. `v2.mkv` has packets out of pts order and ms timestamps; look at how `frame_pixels`/the
+   fps filter label frames there. `tests.test_real` runs on the host only, which is why CI never saw it.
 1. Real footage: the benchmark (see State) and `tests/make_hard.py` (dissolve, locked-off, letterbox, similar takes,
    five minutes; results in the README). Still open: camera originals, and an EDL with timecode opened in a real editor.
-   From the five-minute case: one 5 s clip is lost as unmatched, and two normal-speed segments come out at 1.08x and
-   0.96x (in points 3 and 1.5 frames off). `verify` flags both. That is the next thing to look at in `analyze`.
-1a. Speed segments: round speeds are now used when the pixels agree at least as well (both 0.5x clips of the real test
-   are exact). The 2x clip of the degraded `v2` stays at 1.987x, in-point 0.04 s late, SSIM 0.88 against 0.90 for the
-   true plan: at its best alignment 1.987x fits the pixels 1.3% better than 2x. A tie tolerance of 2% would snap it.
-   Measured on clips built with known speeds (3 s, degraded like v2): 1.97x and below score at least 4% worse at 2x,
-   but 1.98x and 2.02x are often within 2%, so a tolerance would round speeds that are really 1% off.
+   Five-minute cuts (seeds 1-4) went from 95-99% to 99.75-100% of frames right with three fixes: `exact=1` on the 78%
+   crop (without it the export and a rush of another size kept different slices, and slow pans slid 2-3 frames),
+   `fill_holes` and `pixel_cut`. Still lost: a clip none of whose 4 samples/s finds a rush frame (no neighbour to grow
+   from); indexing rushes denser than the export would address it.
+1a. Speed segments: round speeds are used when the pixels agree at least as well; the 2x and 0.5x clips of both real
+   exports are exact. (The 2x clip of `v2` used to stick at 1.987x; that was the inexact crop, not the footage.)
 1b. `verify` has three verdicts (`verdict` in core.py); it used to fail correct segments of a degraded export, where
    compression (half size, crf 34) and overlays pull SSIM to 0.80. The 0.7 floor rests on one film. Known false
    accepts: a nearly identical take (0.82), and 2 of 12 segments with in points 2 s late (0.77, 0.78); the shift test
