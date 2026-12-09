@@ -36,12 +36,14 @@ Known weak spots / next steps, in priority order:
    crop (without it the export and a rush of another size kept different slices, and slow pans slid 2-3 frames),
    `fill_holes` and `pixel_cut`. Still lost: a clip none of whose 4 samples/s finds a rush frame (no neighbour to grow
    from); indexing rushes denser than the export would address it.
+   Measured and left alone: after the verify and cache changes, seeds 1-4 lose 0, 0, 18 and 5+1 frames of about 7200
+   each (0.08% overall), so a denser re-sample of lost stretches has nothing worth its complexity to win.
 1a. Speed segments: round speeds are used when the pixels agree at least as well; the 2x and 0.5x clips of both real
    exports are exact. (The 2x clip of `v2` used to stick at 1.987x; that was the inexact crop, not the footage.)
 1b. `verify` has three verdicts (`verdict` in core.py); it used to fail correct segments of a degraded export, where
    compression (half size, crf 34) and overlays pull SSIM to 0.80. The 0.7 floor rests on one film. Known false
-   accepts: a nearly identical take (0.82), and 2 of 12 segments with in points 2 s late (0.77, 0.78); the shift test
-   only looks 5 frames away. `--strict` fails on `degraded` too.
+   accepts: a nearly identical take (0.82). Offsets of 12, 25, 50 frames are tried too (window shrunk by the offset); with
+   in points 2 s late 1 of 12 segments still reads `degraded` (2.5 s long, too short for a 2 s offset). `--strict` fails on `degraded` too.
 1c. Synthetic tests in the container: fixed, all pass. Three faults had made the SSIM > 0.9 check fail (0.51-0.93):
    R5 (`sierpinski`) had a random seed, now `seed=1`; `probe` trusted a container frame rate of 24.92 for a 25 fps
    export with two timestamp holes (now snapped to a standard rate, duration from the last packet); `render` did not
@@ -59,12 +61,12 @@ Known weak spots / next steps, in priority order:
 2. Audio fingerprint matching (subtitles never touch audio; fixes static/dark shots). Needs numpy or a Goertzel bank.
 3. Letterbox and pillarbox bars are removed when the picture inside has a rush's shape (`find_bars`). Still open:
    an optional --crop for other reframing; mask subtitle regions that are not at the bottom.
-4. Timecode: done (`start_timecode`, `rush_info` in edit.json, `_tc`/`tc_frames`). The M2 speed value is still
-   counted at the final's rate while source timecode uses the rush's; check with an editor on mixed rates.
+4. Timecode: done (`start_timecode`, `rush_info` in edit.json, `_tc`/`tc_frames`). The M2 speed value is in the rush's
+   frames per second like the source timecode (was the final's rate); check with an editor on mixed rates.
    Export of colour and titles is out of scope.
 5. Performance: matching (brute force, samples x rush frames) is about 1 s for a 45 s export against an hour of rushes,
    so it is not the bottleneck at this length; it will matter for long exports. The cost is ffmpeg decoding, now run in
-   parallel. Next step if needed: cache the rush fingerprints between runs (v1 and v2 index the same rushes twice).
+   parallel. Rush fingerprints are cached in `$XDG_CACHE_HOME/uncut` (`--no-cache`; key = path, mtime, size, rate, crop, lead).
 6. Licence: MIT, added after publishing (see LICENSE). The benchmark film stays CC-BY 3.0.
 
 Benchmark scratch dirs (bench, bench2, dbg*) lived in the session scratchpad and are not in the zip; regenerate with

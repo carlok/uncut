@@ -31,7 +31,8 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 `verify` gives each segment a verdict:
 
 - `ok`: SSIM above 0.9;
-- `degraded`: 0.7 to 0.9, and moving the rebuilt picture by 1, 2 or 5 frames either way does not fit better. This is
+- `degraded`: 0.7 to 0.9, and moving the rebuilt picture by 1, 2, 5, 12, 25 or 50 frames either way does not fit better (the far offsets only where the
+  segment is long enough to hold them). This is
   what a correct segment of a heavily compressed export looks like;
 - `low`: anything else. If another offset fits better, it is printed.
 
@@ -189,8 +190,8 @@ from the film, under the same licence.
   originals, or on anything longer than five minutes. A shot where nothing at all moves cannot be placed in time by
   picture alone.
 - `verify` averages over a segment, so a part of one can be wrong and hide in the mean. Small timing errors on slow
-  shots can still score above 0.9. On the real test, moving every in point 2 s late left 2 of 12 segments `degraded`
-  and the rest `low`.
+  shots can still score above 0.9. On the real test, moving every in point 2 s late left 1 of 12 segments `degraded`
+  (one of 2.5 s, too short to look 2 s away) and the rest `low`.
 - Flat frames (title cards, black, fades) carry no signal and are reported as `unmatched`; they are copied from
   the final when you render.
 - Reframed, zoomed, mirrored, colour-graded or picture-in-picture footage is not matched; the fingerprint
@@ -250,7 +251,9 @@ and checks it too (`python tests/make_benchmark.py DIR 3` builds any other seed)
 
 ## Speed
 
-`analyze` runs its ffmpeg work in parallel (`--jobs`, by default one per CPU up to 8; the result does not depend on it).
+`analyze` runs its ffmpeg work in parallel (`--jobs`, by default one per CPU up to 8; the result does not depend on it). The rushes' fingerprints are kept in
+`$XDG_CACHE_HOME/uncut` (`~/.cache/uncut`), keyed by file, size, modification time and sampling, so a second export
+over the same rushes skips that decoding; `--no-cache` turns it off.
 On an 11-core Mac the two real-footage exports (55 s and 44 s, against six rushes, 111 s in all) take 13 to 15 s each. Most of
 that is ffmpeg decoding: matching takes about a second even with an hour of rushes.
 
