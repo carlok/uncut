@@ -190,6 +190,8 @@ class Export(unittest.TestCase):
         self.assertEqual((ref["start_time"]["value"], ref["duration"]["value"]), (180000, 3000))
         self.assertEqual(clips[0]["source_range"]["start_time"], {"OTIO_SCHEMA": "RationalTime.1", "rate": 50.0,
                                                                   "value": 180500})
+        m2 = [line.split() for line in edl if line.startswith("M2")]
+        self.assertEqual(m2[0][2], "100.0")  # 2x of a 50 fps rush, counted in the rush's frames, not the export's
         self.assertIsNone(plain_otio["tracks"]["children"][0]["children"][0]
                           ["media_references"]["DEFAULT_MEDIA"]["available_range"])
 
@@ -203,6 +205,12 @@ class Verdict(unittest.TestCase):
             with self.subTest(score=score, shifted=shifted):
                 self.assertEqual(core.verdict(score, aligned, shifted), want)
 
+    def test_a_picture_that_fits_two_seconds_away_is_low(self):
+        near = [0.7, 0.805]
+        self.assertEqual(core.verdict(0.8, 0.8, near, [(0.78, 0.785), (0.77, 0.771)]), "degraded")
+        self.assertEqual(core.verdict(0.8, 0.8, near, [(0.78, 0.79), (0.40, 0.93)]), "low")
+        self.assertEqual(core.verdict(0.8, 0.8, near, [(0.78, None)]), "low")
+
 
 class Probe(unittest.TestCase):
     def test_where_the_start_timecode_is_found(self):
@@ -215,3 +223,34 @@ class Probe(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Cache(unittest.TestCase):
+    def test_a_second_run_reads_the_fingerprints_instead_of_decoding(self):
+        import tempfile
+        from unittest import mock
+        calls = []
+
+        def fake(path, start, dur, fps):
+            calls.append(path)
+            return [(i / fps, (i * 7919) | (1 << 500),
+                                                random.Random(i).randbytes(core.HASH_W * core.HASH_H)) for i in range(6)]
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(core, "frame_features", fake), \
+                mock.patch.object(core, "lead", lambda p: 0.0):
+            rush = os.path.join(d, "a.mov")
+            open(rush, "wb").write(b"x")
+            rushes, cache = [{"path": rush}], os.path.join(d, "cache")
+            first = core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
+            second = core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(first, second)
+            open(rush, "wb").write(b"changed")  # a different file is fingerprinted again
+            core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
+            core.build_rush_index(rushes, 2.0, lambda *_: None, map, cache)  # and so is another sampling rate
+            self.assertEqual(len(calls), 3)
+            for name in os.listdir(cache):  # a damaged file is recomputed, not trusted
+                open(os.path.join(cache, name), "wb").write(b"junk")
+            core.build_rush_index(rushes, 2.0, lambda *_: None, map, cache)
+            self.assertEqual(len(calls), 4)
+            self.assertEqual(core.build_rush_index(rushes, 4.0, lambda *_: None, map, None), first)

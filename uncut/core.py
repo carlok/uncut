@@ -16,12 +16,14 @@ Pipeline
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import math
 import os
 import re
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -238,15 +240,58 @@ class Run:
         return max((abs(a * t + b - r) for t, r in zip(self.ts, self.tr)), default=0.0)
 
 
-def build_rush_index(rushes, fps, log, mapper=map):
+CACHE_VERSION = 1
+
+
+def _cache_file(cache, path, fps):
+    """Where a rush's fingerprints are kept: one file per (file, its size and time, sampling, crop, picture size)."""
+    st = os.stat(path)
+    key = repr((CACHE_VERSION, os.path.abspath(path), st.st_mtime_ns, st.st_size, fps, CROP_TOP, HASH_W, HASH_H,
+                round(lead(path), 4)))
+    return os.path.join(cache, hashlib.sha1(key.encode()).hexdigest() + ".fp")
+
+
+def _cache_read(file):
+    """Hashes and pixels written by _cache_write, or None if absent or damaged (the caller recomputes)."""
+    try:
+        with open(file, "rb") as fh:
+            head = json.loads(fh.readline())
+            body = fh.read()
+        n, size = len(head), HASH_W * HASH_H
+        if len(body) != n * size:
+            return None
+        return [int(x, 16) for x in head], [body[i * size:(i + 1) * size] for i in range(n)]
+    except (OSError, ValueError):
+        return None
+
+
+def _cache_write(file, hashes, pixels):
+    tmp = f"{file}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(tmp, "wb") as fh:
+            fh.write(json.dumps([f"{h:x}" for h in hashes]).encode() + b"\n" + b"".join(pixels))
+        os.replace(tmp, file)  # readers never see half a file
+    except OSError:
+        pass  # a cache that cannot be written is just a cache that is not there
+
+
+def build_rush_index(rushes, fps, log, mapper=map, cache=None):
     def one(r):
+        file = _cache_file(cache, r["path"], fps) if cache else None
+        hit = _cache_read(file) if file else None
+        if hit:
+            return hit + (True,)
         fs = frame_features(r["path"], 0, None, fps)
-        return [h for _, h, _ in fs], [px for _, _, px in fs]
+        hashes, pixels = [h for _, h, _ in fs], [px for _, _, px in fs]
+        if file:
+            _cache_write(file, hashes, pixels)
+        return hashes, pixels, False
 
     idx = []
-    for i, (r, features) in enumerate(zip(rushes, mapper(one, rushes))):
-        log(f"  fingerprinted rush {i + 1}/{len(rushes)}: {os.path.basename(r['path'])}")
-        idx.append(features)
+    for i, (r, (hashes, pixels, hit)) in enumerate(zip(rushes, mapper(one, rushes))):
+        log(f"  {'cached' if hit else 'fingerprinted'} rush {i + 1}/{len(rushes)}: {os.path.basename(r['path'])}")
+        idx.append((hashes, pixels))
     return idx
 
 
@@ -760,15 +805,16 @@ def source_range(final, rush, t0, t1, a, b, ffps):
     return snap_speed(final, rush, t0, t1, s_in, s_out, speed, ffps)
 
 
-def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None, jobs=None):
+def analyze(final, rush_paths, fps=4.0, match_dist=0.8, log=lambda *_: None, jobs=None, cache=None):
     """The edit of `final` against `rush_paths`. `jobs` is how many ffmpeg processes may run at once (default: one per
-    CPU, at most 8); the result does not depend on it."""
+    CPU, at most 8); the result does not depend on it. `cache` is a folder where the rushes' fingerprints are kept
+    between runs (None: not kept)."""
     jobs = max(1, jobs or min(8, os.cpu_count() or 1))
     with ThreadPoolExecutor(jobs) as pool:  # the threads only wait for ffmpeg and score what it returns
-        return _analyze(final, rush_paths, fps, match_dist, log, pool.map)
+        return _analyze(final, rush_paths, fps, match_dist, log, pool.map, cache)
 
 
-def _analyze(final, rush_paths, fps, match_dist, log, mapper):
+def _analyze(final, rush_paths, fps, match_dist, log, mapper, cache=None):
     finfo = probe(final)
     rushes = [probe(p) for p in rush_paths]
     log(f"final: {finfo['duration']:.2f}s {finfo['width']}x{finfo['height']} @ {finfo['fps']:.2f}")
@@ -777,7 +823,7 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper):
         log("black bars around the picture: matching the {}x{} inside them (at {},{})".format(*picture))
         final = Cropped(final, picture)
     log("indexing rushes")
-    index = build_rush_index(rushes, fps, log, mapper)
+    index = build_rush_index(rushes, fps, log, mapper, cache)
     log("fingerprinting final")
     fh = frame_features(final, 0, None, fps)
     log(f"matching {len(fh)} samples")
@@ -983,19 +1029,21 @@ def ssim(final, rebuilt, t0, t1, shift=0.0, picture=None):
 OK_SSIM = 0.9
 DEGRADED_SSIM = 0.7  # on the real-footage benchmark correct segments score 0.80 and up, wrong pictures 0.63 and less
 SHIFTS = (-5, -2, -1, 1, 2, 5)  # frames
+WIDE = (-50, -25, -12, 12, 25, 50)  # frames; tried only on a segment that is not ok, and only where the window fits
 TRIM = 5  # frames left out at each end of a segment, so that a shifted window stays inside it
 BETTER = 0.01
 
 
-def verdict(score, aligned, shifted):
+def verdict(score, aligned, shifted, wide=()):
     """"ok", "degraded" (the right pictures at the right time, of lower quality) or "low". `aligned` and `shifted` are
-    the scores of the trimmed window, in place and moved by a few frames; None and [] if it was not measured."""
+    the scores of the trimmed window, in place and moved by a few frames; None and [] if it was not measured. `wide` is
+    a list of (in place, moved) pairs over windows cut down to fit, for offsets of up to two seconds."""
     if score is None:
         return "low"
     if score > OK_SSIM:
         return "ok"
     if score >= DEGRADED_SSIM and aligned is not None and shifted and None not in shifted:
-        if max(shifted) - aligned <= BETTER:
+        if max(shifted) - aligned <= BETTER and all(m is not None and m - w <= BETTER for w, m in wide):
             return "degraded"
     return "low"
 
@@ -1010,11 +1058,20 @@ def verify(edit, rebuilt):
                 continue
             t0, t1 = s["final_in"] - half, s["final_out"] - half
             v = ssim(final, rebuilt, t0, t1, picture=picture)
-            aligned, shifted = None, []
+            aligned, shifted, wide = None, [], []
             a, b = t0 + TRIM / fps, t1 - TRIM / fps
             if v is not None and DEGRADED_SSIM <= v <= OK_SSIM and b - a >= TRIM / fps:
                 aligned, *shifted = pool.map(lambda k: ssim(final, rebuilt, a, b, k / fps, picture), (0, *SHIFTS))
-            res.append({"segment": s["index"], "kind": s["kind"], "ssim": v, "verdict": verdict(v, aligned, shifted),
+                wide = []
+                for k in WIDE:  # the moved picture must stay inside the segment, so the window shrinks by |k|
+                    wa, wb = a + max(-k, 0) / fps, b - max(k, 0) / fps
+                    if wb - wa >= 10 / fps:
+                        wide.append((k, wa, wb))
+                got = list(pool.map(lambda x: ssim(final, rebuilt, x[1], x[2], x[0] / fps * x[3], picture),
+                                    [(k, wa, wb, j) for k, wa, wb in wide for j in (0, 1)]))
+                pairs = list(zip(got[0::2], got[1::2]))
+                wide = [(w, m) for w, m in pairs if w is not None]
+            res.append({"segment": s["index"], "kind": s["kind"], "ssim": v, "verdict": verdict(v, aligned, shifted, wide),
                         "best_shift": max(zip(shifted, SHIFTS))[1] if shifted and None not in shifted and
                         max(shifted) - aligned > BETTER else 0})
     return res
@@ -1169,7 +1226,7 @@ def to_edl(edit, title=None):
         src = lambda t: _tc(start + t * rate, rate, drop)
         L.append(f"{n:03d}  {reel:<8} B     C        {src(a)} {src(b)} {rec(s['final_in'])} {rec(s['final_out'])}")
         if abs(sp - 1) > 0.01:
-            L.append(f"M2   {reel:<8} {fps * sp:05.1f}                {src(a)}")
+            L.append(f"M2   {reel:<8} {rate * sp:05.1f}                {src(a)}")  # the source's frames per second
         L.append(f"* FROM CLIP NAME: {os.path.basename(path)}")
         if s["kind"] != "matched":
             L.append("* UNMATCHED: no rush found for this part; it points at the export itself")
