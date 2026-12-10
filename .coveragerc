@@ -1,0 +1,8 @@
+# Used by the test image (see Dockerfile). The tests run the CLI in child processes, hence patch = subprocess.
+[run]
+source = uncut
+branch = True
+patch = subprocess
+
+[report]
+show_missing = False

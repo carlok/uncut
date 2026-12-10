@@ -213,7 +213,7 @@ from the film, under the same licence.
 python -m unittest tests.test_units                            # no ffmpeg, a second
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # needs ImageMagick, not drawtext; about 1 minute
-docker build --target test -t uncut-test . && docker run --rm uncut-test        # unit and synthetic tests, with Debian's ffmpeg
+docker build --target test -t uncut-test . && docker run --rm uncut-test        # unit and synthetic tests with Debian's ffmpeg, then a coverage report
 ```
 
 The container target exists for machines whose ffmpeg has no drawtext (Homebrew's, for one). The tests pass there, with

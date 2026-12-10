@@ -19,10 +19,13 @@ FROM base AS test
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
+# coverage.py is for the tests only; uncut itself needs nothing outside the standard library.
+RUN pip install --no-cache-dir "coverage>=7.10,<8"
+COPY .coveragerc /opt/uncut/.coveragerc
 COPY uncut /opt/uncut/uncut
 COPY tests /opt/uncut/tests
 WORKDIR /opt/uncut
-CMD ["python", "-m", "unittest", "tests.test_units", "tests.test_roundtrip", "tests.test_benchmark"]
+CMD ["sh", "-c", "coverage run -m unittest tests.test_units tests.test_roundtrip tests.test_benchmark && coverage combine -q && coverage report"]
 
 FROM base AS final
 COPY uncut /opt/uncut/uncut
