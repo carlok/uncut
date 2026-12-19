@@ -224,14 +224,15 @@ class Run:
     dist: list = field(default_factory=list)
 
     def fit(self):
-        """Least squares tr = a*tf + b. Snaps a to 1 when close."""
+        """Least squares tr = a*tf + b. Snaps a to 1 when close, and when it is not positive: a clip does not stand
+        still or play backwards, and on a shot where little moves the slope is only noise."""
         n = len(self.ts)
         if n < 2:
             return 1.0, (self.tr[0] - self.ts[0]) if n else 0.0
         mt, mr = sum(self.ts) / n, sum(self.tr) / n
         den = sum((t - mt) ** 2 for t in self.ts)
         a = sum((t - mt) * (r - mr) for t, r in zip(self.ts, self.tr)) / den if den else 1.0
-        if abs(a - 1) < 0.03:
+        if abs(a - 1) < 0.03 or not a > 0:
             return 1.0, sum(r - t for t, r in zip(self.ts, self.tr)) / n
         return a, mr - a * mt
 
@@ -800,6 +801,8 @@ def source_range(final, rush, t0, t1, a, b, ffps):
     s_in = refine_edge(final, rush["path"], t0, a * t0 + b, ffps, a, True)
     s_out = refine_edge(final, rush["path"], t1, a * t1 + b, ffps, a, False)
     speed = (s_out - s_in) / (t1 - t0)
+    if not speed > 0:  # the two edges are searched alone: on a still picture they can come out in the wrong order
+        return a * t0 + b, a * t1 + b, a
     if abs(speed - 1) < 0.03:
         return s_in, s_in + (t1 - t0), 1.0
     return snap_speed(final, rush, t0, t1, s_in, s_out, speed, ffps)

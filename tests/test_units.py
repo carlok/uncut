@@ -208,6 +208,39 @@ class Atempo(unittest.TestCase):
                 core.atempo_chain(a)
 
 
+class StaticShot(unittest.TestCase):
+    """On a shot where little moves the evidence for a speed is noise: it must never come out as 0 or backwards."""
+
+    def test_a_fit_through_noise_is_not_a_speed(self):
+        ts = [i * 0.25 for i in range(37)]  # 9 s
+        for slope in (0.0, -0.036, -0.5):
+            run = core.Run(0, ts, [5.0 + slope * t + (0.04 if i % 2 else -0.04) for i, t in enumerate(ts)], [0.1] * 37)
+            a, b = run.fit()
+            with self.subTest(slope=slope):
+                self.assertEqual(a, 1.0)
+                self.assertAlmostEqual(b, sum(run.tr) / 37 - sum(ts) / 37, places=9)  # still inside the clip's source
+
+    def test_a_real_speed_is_kept(self):
+        ts = [i * 0.25 for i in range(37)]
+        for rate in (0.5, 0.036, 2.0):
+            a, b = core.Run(0, ts, [3.0 + rate * t for t in ts], [0.1] * 37).fit()
+            with self.subTest(rate=rate):
+                self.assertAlmostEqual(a, rate, places=9)
+                self.assertAlmostEqual(b, 3.0, places=9)
+
+    def test_edges_found_in_the_wrong_order_do_not_make_a_backwards_clip(self):
+        rush = {"path": "rush", "duration": 60.0}
+        for s_in, s_out in ((10.0, 9.7), (10.0, 10.0)):  # each edge is searched alone, on a still picture
+            edges = iter((s_in, s_out))
+            real, core.refine_edge = core.refine_edge, lambda *args, **kw: next(edges)
+            try:
+                got = core.source_range("final", rush, 2.0, 11.0, 1.0, 8.0, FPS)
+            finally:
+                core.refine_edge = real
+            with self.subTest(s_in=s_in, s_out=s_out):
+                self.assertEqual(got, (10.0, 19.0, 1.0))  # the matcher's line, source = final + 8
+
+
 class Verdict(unittest.TestCase):
     def test_rule(self):
         for score, aligned, shifted, want in (
