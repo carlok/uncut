@@ -52,7 +52,7 @@ jobs:
       - run: docker run --rm uncut-test
 
   lint:
-    name: Lint (ruff: unused and undefined names)
+    name: Lint (ruff, unused and undefined names)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
