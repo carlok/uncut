@@ -41,6 +41,11 @@ def load_edit(path):
     missing = [k for k in ("final", "segments") if not isinstance(edit, dict) or k not in edit]
     if missing:
         fail(f"{path} is not an edit.json written by 'uncut analyze' (no {', no '.join(missing)})")
+    fmt = edit.get("format", 1)
+    if not isinstance(fmt, int) or fmt > core.EDIT_FORMAT:
+        fail(f"{path} is edit format {fmt}, newer than this uncut reads ({core.EDIT_FORMAT}): update uncut")
+    for problem in core.check_edit(edit):
+        log(f"uncut: warning: {path} {problem}")
     return edit
 
 
@@ -150,6 +155,8 @@ def cmd_verify(args):
         flag = "" if x["verdict"] == "ok" else f"  <-- {x['verdict']}"
         if x["best_shift"]:
             flag += f" (fits better {x['best_shift']:+d} frames)"
+        elif x["verdict"] == "degraded" and x["not_tried_s"]:
+            flag += f" (too short to rule out an offset of up to {x['not_tried_s']:g} s)"
         bad += x["verdict"] in fails
         print(f"segment {x['segment']:>3} {x['kind']:<9} ssim={x['ssim']}{flag}")
     return 1 if bad else 0

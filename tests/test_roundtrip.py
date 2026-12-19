@@ -22,6 +22,7 @@ class RoundTrip(unittest.TestCase):
                            capture_output=True)
             edit = json.load(open(edit_path, encoding="utf-8"))
             segs = edit["segments"]
+            self.assertEqual(edit["format"], core.EDIT_FORMAT)
             self.assertEqual(sorted(edit["rush_info"]), sorted(edit["rushes"]))
             self.assertEqual(len(segs), len(truth), [(s["final_in"], s["kind"]) for s in segs])
             for s, t in zip(segs, truth):

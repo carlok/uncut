@@ -28,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".mts", ".mxf")
+EDIT_FORMAT = 2  # edit.json layout: 1 had no "format" field (and, early on, no "rush_info"); 2 is the current one
 HASH_W, HASH_H = 32, 18
 MAX_BITS = (HASH_W - 1) * HASH_H
 MIN_BITS = 26  # a hash with fewer set bits is a flat frame
@@ -901,10 +902,26 @@ def _analyze(final, rush_paths, fps, match_dist, log, mapper, cache=None):
     shown = {k: finfo[k] for k in ("path", "duration", "fps", "width", "height", "has_audio")}
     if picture:
         shown["picture"] = picture
-    return {"final": shown,
+    return {"format": EDIT_FORMAT, "final": shown,
             "rushes": [r["path"] for r in rushes], "segments": segs, "subtitles": cues,
             "rush_info": {r["path"]: {k: r[k] for k in ("timecode", "fps", "duration")} for r in rushes},
             "params": {"sample_fps": fps, "match_dist": match_dist}}
+
+
+def check_edit(edit):
+    """What is wrong with an edit.json that was read from disk, as a list of sentences (empty if nothing). Nothing is
+    changed: a file from an older uncut still exports and renders, this only says where it may differ from a new one."""
+    out = []
+    if "format" not in edit:
+        out.append("has no format field, so an older uncut wrote it" + (
+            "; its EDL and OTIO count from zero at the final's rate, without the rush timecodes"
+            if "rush_info" not in edit else "") + "; run 'uncut analyze' again for a current one")
+    for s in edit["segments"]:
+        sp = s.get("speed")
+        if s.get("kind") == "matched" and not (isinstance(sp, (int, float)) and 0 < sp < math.inf):
+            out.append(f"segment {s.get('index')}: speed {sp} is not valid (a fit on a still shot can do that); render "
+                       "plays it at 1x and the exports write it as it is; run 'uncut analyze' again")
+    return out
 
 
 def fmt(t):
@@ -1066,20 +1083,23 @@ def verify(edit, rebuilt):
                 continue
             t0, t1 = s["final_in"] - half, s["final_out"] - half
             v = ssim(final, rebuilt, t0, t1, picture=picture)
-            aligned, shifted, wide = None, [], []
+            aligned, shifted, wide, not_tried = None, [], [], 0.0  # not_tried: seconds of offset the segment was too short for
             a, b = t0 + TRIM / fps, t1 - TRIM / fps
             if v is not None and DEGRADED_SSIM <= v <= OK_SSIM and b - a >= TRIM / fps:
                 aligned, *shifted = pool.map(lambda k: ssim(final, rebuilt, a, b, k / fps, picture), (0, *SHIFTS))
-                wide = []
+                windows = []
                 for k in WIDE:  # the moved picture must stay inside the segment, so the window shrinks by |k|
                     wa, wb = a + max(-k, 0) / fps, b - max(k, 0) / fps
                     if wb - wa >= 10 / fps:
-                        wide.append((k, wa, wb))
+                        windows.append((k, wa, wb))
                 got = list(pool.map(lambda x: ssim(final, rebuilt, x[1], x[2], x[0] / fps * x[3], picture),
-                                    [(k, wa, wb, j) for k, wa, wb in wide for j in (0, 1)]))
+                                    [(k, wa, wb, j) for k, wa, wb in windows for j in (0, 1)]))
                 pairs = list(zip(got[0::2], got[1::2]))
+                tried = {k for (k, *_), (w, _) in zip(windows, pairs) if w is not None}
+                not_tried = max((abs(k) for k in WIDE if k not in tried), default=0) / fps
                 wide = [(w, m) for w, m in pairs if w is not None]
             res.append({"segment": s["index"], "kind": s["kind"], "ssim": v, "verdict": verdict(v, aligned, shifted, wide),
+                        "not_tried_s": not_tried,
                         "best_shift": max(zip(shifted, SHIFTS))[1] if shifted and None not in shifted and
                         max(shifted) - aligned > BETTER else 0})
     return res
