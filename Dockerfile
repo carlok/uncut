@@ -25,7 +25,7 @@ COPY .coveragerc /opt/uncut/.coveragerc
 COPY uncut /opt/uncut/uncut
 COPY tests /opt/uncut/tests
 WORKDIR /opt/uncut
-CMD ["sh", "-c", "coverage run -m unittest tests.test_units tests.test_roundtrip tests.test_benchmark && coverage combine -q && coverage report"]
+CMD ["sh", "-c", "coverage run -m unittest tests.test_units tests.test_cli tests.test_roundtrip tests.test_benchmark && coverage combine -q && coverage report"]
 
 FROM base AS final
 COPY uncut /opt/uncut/uncut

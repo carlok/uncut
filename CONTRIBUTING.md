@@ -22,7 +22,7 @@ Standard-library Python 3.10+ and ffmpeg. There is no dependency to install and 
 point of the tool.
 
 ```
-python -m unittest tests.test_units                            # no ffmpeg, a second
+python -m unittest tests.test_units tests.test_cli             # no ffmpeg, a few seconds
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 docker build --target test -t uncut-test . && docker run --rm uncut-test    # same tests, with Debian's ffmpeg
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # real footage, needs ImageMagick

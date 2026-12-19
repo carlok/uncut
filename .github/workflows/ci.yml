@@ -33,7 +33,7 @@ jobs:
       - name: The CLI starts
         run: python -m uncut --help
       - name: Tests that need no ffmpeg
-        run: python -m unittest tests.test_units
+        run: python -m unittest tests.test_units tests.test_cli
 
   tests:
     name: Tests in the container (Debian ffmpeg)
