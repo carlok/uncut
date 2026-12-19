@@ -4,7 +4,7 @@ Goal: recover the edit (timeline/project) of a re-exported short film from its r
 noise (embedded or burned subtitles, watermark, lower resolution, heavy compression) and a different edit
 (cuts, drops, trims, swaps). Output: edit.json/md, EDL (CMX3600), OTIO, rebuild + SSIM verify, diff of two edits.
 
-State: working. `tests.test_units` needs no ffmpeg. Tested on synthetic data (`python -m unittest
+State: working. `tests.test_units` and `tests.test_cli` need no ffmpeg. Tested on synthetic data (`python -m unittest
 tests.test_roundtrip tests.test_benchmark`, about 2 minutes, needs ffmpeg with drawtext; the Homebrew ffmpeg on the dev machine has none, so run them in the container:
 `docker build --target test -t uncut-test . && docker run --rm uncut-test`, which passes)
 and on six shots of one live-action film (`tests/make_real.py`, `tests/test_real.py`, results in `examples/real/`;
@@ -16,7 +16,7 @@ project; needs espeak-ng and the kokoro package, see docs/short.md) from a bench
 script and docs/short.md are published). GitHub topics are set on the repo.
 Repo hygiene: CONTRIBUTING, SECURITY (private vulnerability reporting), CODE_OF_CONDUCT, issue forms, PR template,
 CITATION.cff, Dependabot (actions, Docker base image), and `.github/workflows/ci.yml` (compile and CLI start on Python
-3.10, 3.12, 3.14, 3.15, plus tests.test_units; the container tests, on the image's Python 3.15). Actions are pinned by commit SHA; Dependabot keeps them current.
+3.10, 3.12, 3.14, 3.15, plus tests.test_units and tests.test_cli; the container tests, on the image's Python 3.15). Actions are pinned by commit SHA; Dependabot keeps them current.
 
 Matcher (uncut/core.py): 32x18 gray fingerprint of top 78% of frame -> hash shortlist -> normalised pixel L1 ->
 Viterbi over time (jump cost, step-change cost, back-projected candidates) -> runs -> ramp merge -> source check at
@@ -58,6 +58,12 @@ Known weak spots / next steps, in priority order:
    (ii) Next to a hole in the export's timestamps the boundary can land one frame late (24.68 for a cut measured at
    24.64), enough to cost SSIM 0.1 on R5; unmatched-segment seeks into an mkv hang ffmpeg 7.1.6 when joined with the
    concat filter in one graph, which is why `render` runs one ffmpeg per part.
+1d. `grow_runs` only takes a neighbour of one sample: it reads the far end of the neighbouring run (`end` is 0 for the
+   run before and -1 for the run after; the ends are swapped), so a stretch of two or more unmatched samples is left
+   to `fill_holes`. It has been so since the first commit. Swapping them (an expected-failure test in
+   `tests.test_units.Grow` states the intent) makes `tests.test_roundtrip` lose a segment (5 of 6): the limit of 1.0
+   is loose, unrelated frames score about 1.1. Retune the limit with the swap, then check the benchmark, `test_real`
+   and the five-minute seeds before changing it.
 2. Audio fingerprint matching (subtitles never touch audio; fixes static/dark shots). Needs numpy or a Goertzel bank.
 3. Letterbox and pillarbox bars are removed when the picture inside has a rush's shape (`find_bars`). Still open:
    an optional --crop for other reframing; mask subtitle regions that are not at the bottom.

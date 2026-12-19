@@ -16,3 +16,9 @@ __pycache__/
 
 # local assistant config
 CLAUDE.md
+
+# scratch work that never goes in the repo (other videos, drafts)
+/tmp/
+
+# macOS
+.DS_Store

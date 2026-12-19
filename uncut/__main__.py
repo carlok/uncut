@@ -3,6 +3,7 @@ import argparse
 import glob
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -13,15 +14,50 @@ def log(*a):
     print(*a, file=sys.stderr)
 
 
-def main(argv=None):
+def fail(msg):
+    """A problem with what the user gave us: one line on stderr and exit code 2, like argparse."""
+    print(f"uncut: {msg}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def positive(text):
+    try:
+        x = float(text)
+    except ValueError:
+        x = 0.0
+    if not 0 < x < float("inf"):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a positive number")
+    return x
+
+
+def load_edit(path):
+    try:
+        with open(path) as fh:
+            edit = json.load(fh)
+    except OSError as e:
+        fail(f"cannot read {path}: {e.strerror}")
+    except ValueError as e:
+        fail(f"{path} is not valid JSON: {e}")
+    missing = [k for k in ("final", "segments") if not isinstance(edit, dict) or k not in edit]
+    if missing:
+        fail(f"{path} is not an edit.json written by 'uncut analyze' (no {', no '.join(missing)})")
+    return edit
+
+
+def need_ffmpeg():
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        fail("ffmpeg and ffprobe are needed on the PATH for this command")
+
+
+def build_parser():
     ap = argparse.ArgumentParser(prog="uncut", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze", help="trace a finished video back to its rushes")
     a.add_argument("final")
     a.add_argument("rushes", nargs="+", help="rush files or folders")
     a.add_argument("-o", "--out", default="edit.json")
-    a.add_argument("--fps", type=float, default=4.0, help="sampling rate for matching (default 4)")
-    a.add_argument("--match-dist", type=float, default=0.8, help="max normalised frame difference to accept a match; unrelated frames score about 1.1 (default 0.8)")
+    a.add_argument("--fps", type=positive, default=4.0, help="sampling rate for matching (default 4)")
+    a.add_argument("--match-dist", type=positive, default=0.8, help="max normalised frame difference to accept a match; unrelated frames score about 1.1 (default 0.8)")
     a.add_argument("--no-cache", action="store_true", help="do not keep the rushes' fingerprints between runs (kept in $XDG_CACHE_HOME/uncut, or ~/.cache/uncut)")
     a.add_argument("-j", "--jobs", type=int, default=0, help="ffmpeg processes to run at once (default: one per CPU, at most 8); the result does not depend on it")
     r = sub.add_parser("render", help="rebuild the video from edit.json")
@@ -38,54 +74,99 @@ def main(argv=None):
     d = sub.add_parser("diff", help="how does one recovered edit differ from another (e.g. original cut vs later export)")
     d.add_argument("old")
     d.add_argument("new")
-    args = ap.parse_args(argv)
+    return ap
 
-    if args.cmd == "analyze":
-        paths = []
-        for p in args.rushes:
-            if os.path.isdir(p):
-                paths += sorted(f for f in glob.glob(os.path.join(p, "**", "*"), recursive=True)
-                                if f.lower().endswith(core.VIDEO_EXT))
-            else:
-                paths.append(p)
-        paths = [p for p in paths if os.path.abspath(p) != os.path.abspath(args.final)]
-        if not paths:
-            sys.exit("no rushes found")
-        edit = core.analyze(args.final, paths, args.fps, args.match_dist, log, args.jobs,
-                            None if args.no_cache else os.path.join(
-                                os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "uncut"))
-        json.dump(edit, open(args.out, "w"), indent=2)
-        md = os.path.splitext(args.out)[0] + ".md"
-        open(md, "w").write(core.report(edit))
-        print(core.report(edit))
-        log(f"wrote {args.out} and {md}")
-    elif args.cmd == "render":
-        edit = json.load(open(args.edit))
-        with tempfile.TemporaryDirectory() as td:
-            core.render(edit, args.out, td, log)
-        log(f"wrote {args.out}")
-    elif args.cmd == "export":
-        edit = json.load(open(args.edit))
-        out = args.out or os.path.splitext(args.edit)[0] + (".edl" if args.format == "edl" else ".otio")
+
+def cmd_analyze(args):
+    paths = []
+    for p in args.rushes:
+        if os.path.isdir(p):
+            paths += sorted(f for f in glob.glob(os.path.join(p, "**", "*"), recursive=True)
+                            if f.lower().endswith(core.VIDEO_EXT))
+        elif os.path.isfile(p):
+            paths.append(p)
+        else:
+            fail(f"no such file or folder: {p}")
+    if not os.path.isfile(args.final):
+        fail(f"no such file: {args.final}")
+    paths = [p for p in paths if os.path.abspath(p) != os.path.abspath(args.final)]
+    if not paths:
+        fail("no rushes found")
+    need_ffmpeg()
+    edit = core.analyze(args.final, paths, args.fps, args.match_dist, log, args.jobs,
+                        None if args.no_cache else os.path.join(
+                            os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "uncut"))
+    md = os.path.splitext(args.out)[0] + ".md"
+    text = core.report(edit)
+    try:
+        with open(args.out, "w") as fh:
+            json.dump(edit, fh, indent=2)
+        with open(md, "w") as fh:
+            fh.write(text)
+    except OSError as e:
+        fail(f"cannot write {e.filename}: {e.strerror}")
+    print(text)
+    log(f"wrote {args.out} and {md}")
+    return 0
+
+
+def cmd_render(args):
+    edit = load_edit(args.edit)
+    need_ffmpeg()
+    with tempfile.TemporaryDirectory() as td:
+        core.render(edit, args.out, td, log)
+    log(f"wrote {args.out}")
+    return 0
+
+
+def cmd_export(args):
+    edit = load_edit(args.edit)
+    out = args.out or os.path.splitext(args.edit)[0] + (".edl" if args.format == "edl" else ".otio")
+    try:
         with open(out, "w") as fh:
             if args.format == "edl":
                 fh.write(core.to_edl(edit))
             else:
                 json.dump(core.to_otio(edit), fh, indent=2)
-        log(f"wrote {out}")
-    elif args.cmd == "diff":
-        print(core.diff_report(core.diff(json.load(open(args.old)), json.load(open(args.new)))))
-    else:
-        edit = json.load(open(args.edit))
-        bad = 0
-        fails = ("low", "degraded") if args.strict else ("low",)
-        for x in core.verify(edit, args.rebuilt):
-            flag = "" if x["verdict"] == "ok" else f"  <-- {x['verdict']}"
-            if x["best_shift"]:
-                flag += f" (fits better {x['best_shift']:+d} frames)"
-            bad += x["verdict"] in fails
-            print(f"segment {x['segment']:>3} {x['kind']:<9} ssim={x['ssim']}{flag}")
-        sys.exit(1 if bad else 0)
+    except OSError as e:
+        fail(f"cannot write {out}: {e.strerror}")
+    log(f"wrote {out}")
+    return 0
 
 
-main()
+def cmd_diff(args):
+    print(core.diff_report(core.diff(load_edit(args.old), load_edit(args.new))))
+    return 0
+
+
+def cmd_verify(args):
+    edit = load_edit(args.edit)
+    if not os.path.isfile(args.rebuilt):
+        fail(f"no such file: {args.rebuilt}")
+    need_ffmpeg()
+    bad = 0
+    fails = ("low", "degraded") if args.strict else ("low",)
+    for x in core.verify(edit, args.rebuilt):
+        flag = "" if x["verdict"] == "ok" else f"  <-- {x['verdict']}"
+        if x["best_shift"]:
+            flag += f" (fits better {x['best_shift']:+d} frames)"
+        bad += x["verdict"] in fails
+        print(f"segment {x['segment']:>3} {x['kind']:<9} ssim={x['ssim']}{flag}")
+    return 1 if bad else 0
+
+
+COMMANDS = {"analyze": cmd_analyze, "render": cmd_render, "verify": cmd_verify, "export": cmd_export,
+            "diff": cmd_diff}
+
+
+def main(argv=None):
+    """Run one command and return its exit code: 0 done, 1 a verify failure, 2 a problem with the input."""
+    args = build_parser().parse_args(argv)
+    try:
+        return COMMANDS[args.cmd](args)
+    except RuntimeError as e:  # ffprobe could not read a file, or ffmpeg was killed: the message says which
+        fail(str(e))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
