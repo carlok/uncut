@@ -22,3 +22,8 @@ CLAUDE.md
 
 # macOS
 .DS_Store
+
+# pip install .
+build/
+dist/
+*.egg-info/

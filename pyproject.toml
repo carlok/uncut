@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uncut"
+dynamic = ["version"]
+description = "Recover the edit of a finished video from its rushes: cuts, source in/out, speed changes, subtitles, EDL/OTIO, rebuild and SSIM check"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Carlo Perassi" }]
+dependencies = []  # none, on purpose; ffmpeg and ffprobe must be on the PATH
+keywords = ["video", "edl", "otio", "ffmpeg", "rushes", "conform"]
+
+[project.urls]
+Repository = "https://github.com/carlok/uncut"
+Issues = "https://github.com/carlok/uncut/issues"
+
+[project.scripts]
+uncut = "uncut.__main__:main"
+
+[tool.setuptools]
+packages = ["uncut"]
+
+[tool.setuptools.dynamic]
+version = { attr = "uncut.__version__" }
+
+# Lint: pyflakes' rules only (unused names, undefined names), plus syntax errors. Run in CI by ruff.
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["tmp", "short"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]

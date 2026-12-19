@@ -20,6 +20,9 @@ python -m uncut verify  edit.json rebuilt.mp4             # SSIM per segment, ok
 python -m uncut diff    edit_v1.json edit_v2.json         # how a later export differs from the original cut
 ```
 
+Nothing needs installing to run it from a checkout. `pip install .` (or `pipx install .`) also gives an `uncut` command
+with the same arguments; it adds no dependency, and `uncut --version` says which version it is.
+
 `edit.md` looks like:
 
 | # | final | rush | source | speed | conf | subtitles |
