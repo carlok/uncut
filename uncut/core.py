@@ -927,6 +927,8 @@ def report(edit):
 
 
 def atempo_chain(a):
+    if not (0 < a < math.inf):  # 0 or a negative rate never leaves the loops below
+        raise ValueError(f"cannot retime audio at speed {a}")
     parts = []
     while a > 2.0:
         parts.append("atempo=2.0")
@@ -961,6 +963,9 @@ def render(edit, out, workdir, log=lambda *_: None):
         dur = n / F
         if s["kind"] == "matched":
             src, ss, a = s["rush"], s["src_in"], s["speed"]
+            if not (0 < a < math.inf):  # a fit on a near-static shot can come out as 0 or negative: play it at 1x
+                log(f"  segment {s['index']}: speed {a:g}x cannot be rendered, using 1x")
+                a = 1.0
         else:
             src, ss, a = f["path"], s["final_in"], 1.0
         part = os.path.join(workdir, f"part{s['index']:03d}.mov")

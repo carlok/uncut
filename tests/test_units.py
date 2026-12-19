@@ -196,6 +196,18 @@ class Export(unittest.TestCase):
                           ["media_references"]["DEFAULT_MEDIA"]["available_range"])
 
 
+class Atempo(unittest.TestCase):
+    def test_chain(self):
+        self.assertEqual(core.atempo_chain(1.0), "atempo=1.00000")
+        self.assertEqual(core.atempo_chain(4.0), "atempo=2.0,atempo=2.00000")
+        self.assertEqual(core.atempo_chain(0.25), "atempo=0.5,atempo=0.50000")
+
+    def test_a_rate_that_is_not_positive_is_refused_instead_of_looping(self):
+        for a in (0.0, -0.036, float("inf"), float("nan")):
+            with self.subTest(a=a), self.assertRaises(ValueError):
+                core.atempo_chain(a)
+
+
 class Verdict(unittest.TestCase):
     def test_rule(self):
         for score, aligned, shifted, want in (
