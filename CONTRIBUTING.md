@@ -26,6 +26,7 @@ python -m unittest tests.test_units tests.test_cli             # no ffmpeg, a fe
 python -m unittest tests.test_roundtrip tests.test_benchmark   # needs ffmpeg with drawtext; about 2 minutes
 docker build --target test -t uncut-test . && docker run --rm uncut-test    # same tests, with Debian's ffmpeg
 UNCUT_REAL_SOURCE=tears_of_steel_720p.mov python -m unittest tests.test_real   # real footage, needs ImageMagick
+ruff check                                                     # unused and undefined names only; CI runs it (pip install ruff)
 ```
 
 Homebrew's ffmpeg has no drawtext, so on a Mac use the container (Docker or Podman). The README's

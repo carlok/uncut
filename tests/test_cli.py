@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import uncut  # noqa: E402
 from uncut import __main__ as cli  # noqa: E402
 from uncut import core  # noqa: E402
 
@@ -173,6 +174,10 @@ class Cli(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("not a positive number", err)
         self.assertEqual(self.call("analyze", final, rush, "--match-dist", "0")[0], 2)
+
+    def test_version_is_one_line_with_the_package_version(self):
+        code, out, _ = self.call("--version")
+        self.assertEqual((code, out), (0, f"uncut {uncut.__version__}\n"))
 
     def test_no_command_is_an_error(self):
         self.assertEqual(self.call()[0], 2)

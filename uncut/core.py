@@ -15,14 +15,12 @@ Pipeline
 """
 from __future__ import annotations
 
-import glob
 import hashlib
 import json
 import math
 import os
 import re
 import subprocess
-import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -322,7 +320,6 @@ def match_samples(final_feats, index, fps, match_dist, log, short=None):
     continuations of the best candidates of the previous sample; the emission cost is the pixel
     difference; moving on by 0..3 rush frames is free, any other move costs JUMP_COST. A look-alike
     frame elsewhere therefore loses to the frame that continues the shot."""
-    dt = 1.0 / fps
     if short is None:
         short = shortlists(final_feats, index)
     layers = []  # per sample: {(cand, step): (cost, previous state)}; cand None = unmatched
@@ -485,7 +482,6 @@ def refine_boundary(final_info, rushes, A, B, tb, fps, log):
     fin = frame_hashes(final_info["path"], lo, (n + 0.5) / fps, fps)[:n]
     if len(fin) < 2:
         return tb
-    costs = []
     side = []
     for run_ in (A, B):
         a, b = run_.fit()

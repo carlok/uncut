@@ -7,7 +7,7 @@ import shutil
 import sys
 import tempfile
 
-from . import core
+from . import __version__, core
 
 
 def log(*a):
@@ -56,6 +56,7 @@ def need_ffmpeg():
 
 def build_parser():
     ap = argparse.ArgumentParser(prog="uncut", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"uncut {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze", help="trace a finished video back to its rushes")
     a.add_argument("final")
