@@ -32,15 +32,17 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 
 - `ok`: SSIM above 0.9;
 - `degraded`: 0.7 to 0.9, and moving the rebuilt picture by 1, 2, 5, 12, 25 or 50 frames either way does not fit better (the far offsets only where the
-  segment is long enough to hold them). This is
-  what a correct segment of a heavily compressed export looks like;
+  segment is long enough to hold them: about 2.8 s for the 2 s one, and a shorter segment says "too short to rule out an
+  offset of up to 2 s"). This is what a correct segment of a heavily compressed export looks like;
 - `low`: anything else. If another offset fits better, it is printed.
 
 It exits 1 if any segment is `low`; with `--strict`, on `degraded` too. `degraded` is not proof: a very similar take, or
 the right shot at the wrong moment when little changes in it, can score that way (see [Limits](#limits-read-these)).
 
 `export` uses each rush's start timecode (MOV, MP4, MXF, MKV), drop-frame included, and counts source frames at the
-rush's own rate. Edit files written by older versions export as before: from zero, at the final's rate.
+rush's own rate. Edit files written by older versions export as before: from zero, at the final's rate. `edit.json` has a
+`format` field (2 now); a file without it, or with a speed that is not positive, still works and prints a warning that
+says so, and a file from a newer uncut is refused.
 
 ## Docker or Podman
 

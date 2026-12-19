@@ -43,7 +43,8 @@ Known weak spots / next steps, in priority order:
 1b. `verify` has three verdicts (`verdict` in core.py); it used to fail correct segments of a degraded export, where
    compression (half size, crf 34) and overlays pull SSIM to 0.80. The 0.7 floor rests on one film. Known false
    accepts: a nearly identical take (0.82). Offsets of 12, 25, 50 frames are tried too (window shrunk by the offset); with
-   in points 2 s late 1 of 12 segments still reads `degraded` (2.5 s long, too short for a 2 s offset). `--strict` fails on `degraded` too.
+   in points 2 s late 1 of 12 segments still reads `degraded` (2.5 s long, too short for a 2 s offset), and now says
+   so: `not_tried_s` in the result, "too short to rule out an offset of up to 2 s" on the line. `--strict` fails on `degraded` too.
 1c. Synthetic tests in the container: fixed, all pass. Three faults had made the SSIM > 0.9 check fail (0.51-0.93):
    R5 (`sierpinski`) had a random seed, now `seed=1`; `probe` trusted a container frame rate of 24.92 for a 25 fps
    export with two timestamp holes (now snapped to a standard rate, duration from the last packet); `render` did not

@@ -270,6 +270,11 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def write(path, data):
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
 class Cache(unittest.TestCase):
     def test_a_second_run_reads_the_fingerprints_instead_of_decoding(self):
         import tempfile
@@ -284,18 +289,18 @@ class Cache(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(core, "frame_features", fake), \
                 mock.patch.object(core, "lead", lambda p: 0.0):
             rush = os.path.join(d, "a.mov")
-            open(rush, "wb").write(b"x")
+            write(rush, b"x")
             rushes, cache = [{"path": rush}], os.path.join(d, "cache")
             first = core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
             second = core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
             self.assertEqual(len(calls), 1)
             self.assertEqual(first, second)
-            open(rush, "wb").write(b"changed")  # a different file is fingerprinted again
+            write(rush, b"changed")  # a different file is fingerprinted again
             core.build_rush_index(rushes, 4.0, lambda *_: None, map, cache)
             core.build_rush_index(rushes, 2.0, lambda *_: None, map, cache)  # and so is another sampling rate
             self.assertEqual(len(calls), 3)
             for name in os.listdir(cache):  # a damaged file is recomputed, not trusted
-                open(os.path.join(cache, name), "wb").write(b"junk")
+                write(os.path.join(cache, name), b"junk")
             core.build_rush_index(rushes, 2.0, lambda *_: None, map, cache)
             self.assertEqual(len(calls), 4)
             self.assertEqual(core.build_rush_index(rushes, 4.0, lambda *_: None, map, None), first)
@@ -426,3 +431,63 @@ class Reels(unittest.TestCase):
         self.assertIn("* UNMATCHED", edl)
         clip = core.to_otio(e)["tracks"]["children"][0]["children"][0]
         self.assertEqual(clip["media_references"]["DEFAULT_MEDIA"]["target_url"], "/r/final.mp4")
+
+
+class CheckEdit(unittest.TestCase):
+    def edit(self, **kw):
+        e = {"format": core.EDIT_FORMAT, "final": {"path": "/r/f.mp4", "fps": FPS}, "segments": [seg(0, 0, 2, 10)]}
+        e.update(kw)
+        return e
+
+    def test_a_current_edit_has_nothing_to_say(self):
+        self.assertEqual(core.check_edit(self.edit()), [])
+
+    def test_an_edit_without_a_format_is_an_older_one(self):
+        e = self.edit()
+        del e["format"]
+        (older,) = core.check_edit(e)
+        self.assertIn("older uncut", older)
+        self.assertIn("without the rush timecodes", older)  # and it has no rush_info either
+        e["rush_info"] = {}
+        self.assertNotIn("timecodes", core.check_edit(e)[0])
+
+    def test_a_speed_that_is_not_positive_is_named_by_segment(self):
+        for bad in (0.0, -0.036, float("inf"), float("nan"), None):
+            e = self.edit(segments=[seg(0, 0, 2, 10), seg(1, 2, 4, 20, speed=1.0)])
+            e["segments"][1]["speed"] = bad
+            with self.subTest(speed=bad):
+                (msg,) = core.check_edit(e)
+                self.assertTrue(msg.startswith("segment 1: speed "), msg)
+        e = self.edit(segments=[{"index": 3, "kind": "unmatched", "final_in": 0.0, "final_out": 1.0}])
+        self.assertEqual(core.check_edit(e), [])  # an unmatched part has no speed
+
+
+class VerifyReach(unittest.TestCase):
+    """verify tries offsets of up to two seconds, but only where the segment can hold them, and says when it could not."""
+
+    def run_verify(self, length):
+        edit = {"final": {"path": "f", "fps": FPS}, "segments": [seg(0, 0.0, length, 0.0)]}
+        real, core.ssim = core.ssim, lambda *a, **k: 0.8  # right pictures, heavily compressed: the same at every offset
+        try:
+            return core.verify(edit, "rebuilt")[0]
+        finally:
+            core.ssim = real
+
+    def test_a_long_segment_is_checked_all_the_way(self):
+        got = self.run_verify(6.0)
+        self.assertEqual((got["verdict"], got["not_tried_s"]), ("degraded", 0.0))
+
+    def test_a_short_one_says_how_far_it_could_not_look(self):
+        for length, reach in ((2.5, 2.0), (2.7, 2.0), (3.4, 0.0), (4.0, 0.0), (1.2, 2.0)):
+            with self.subTest(length=length):
+                got = self.run_verify(length)
+                self.assertEqual(got["not_tried_s"], reach)
+
+    def test_a_segment_that_is_ok_is_not_probed(self):
+        edit = {"final": {"path": "f", "fps": FPS}, "segments": [seg(0, 0.0, 2.5, 0.0)]}
+        real, core.ssim = core.ssim, lambda *a, **k: 0.95
+        try:
+            got = core.verify(edit, "rebuilt")[0]
+        finally:
+            core.ssim = real
+        self.assertEqual((got["verdict"], got["not_tried_s"]), ("ok", 0.0))

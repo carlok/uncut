@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from uncut import __main__ as cli  # noqa: E402
 from uncut import core  # noqa: E402
 
-EDIT = {"final": {"path": "/r/final.mp4", "fps": 25.0}, "subtitles": [],
+EDIT = {"format": core.EDIT_FORMAT, "final": {"path": "/r/final.mp4", "fps": 25.0}, "subtitles": [],
         "segments": [{"index": 0, "kind": "matched", "rush": "/r/a.mov", "final_in": 0.0, "final_out": 2.0,
                       "src_in": 10.0, "src_out": 12.0, "speed": 1.0, "confidence": 1.0},
                      {"index": 1, "kind": "unmatched", "final_in": 2.0, "final_out": 3.0, "note": "title"}]}
@@ -81,7 +81,7 @@ class Cli(unittest.TestCase):
 
     def test_verify_exits_1_on_low_and_on_degraded_only_when_strict(self):
         rebuilt = self.path("rebuilt.mp4", "x")
-        rows = lambda *v: [{"segment": i, "kind": "matched", "ssim": 0.5, "verdict": x, "best_shift": 0}
+        rows = lambda *v: [{"segment": i, "kind": "matched", "ssim": 0.5, "verdict": x, "best_shift": 0, "not_tried_s": 0.0}
                            for i, x in enumerate(v)]
         for verdicts, strict, want in ((("ok",), False, 0), (("ok", "degraded"), False, 0),
                                        (("ok", "degraded"), True, 1), (("ok", "low"), False, 1)):
@@ -92,12 +92,40 @@ class Cli(unittest.TestCase):
                 self.assertEqual(out.count("segment"), len(verdicts))
 
     def test_verify_says_which_way_a_segment_fits_better(self):
-        row = {"segment": 3, "kind": "matched", "ssim": 0.4, "verdict": "low", "best_shift": -4}
+        row = {"segment": 3, "kind": "matched", "ssim": 0.4, "verdict": "low", "best_shift": -4, "not_tried_s": 0.0}
         with mock.patch.object(core, "verify", lambda *_: [row]), mock.patch.object(cli, "need_ffmpeg"):
             _, out, _ = self.call("verify", self.edit(), self.path("r.mp4", "x"))
         self.assertIn("<-- low (fits better -4 frames)", out)
 
     # --- what is refused, in one line
+
+    def test_an_older_or_odd_edit_still_works_but_says_so(self):
+        old = {k: v for k, v in EDIT.items() if k != "format"}
+        code, _, err = self.call("export", self.edit("old.json", old))
+        self.assertEqual(code, 0)
+        self.assertIn("uncut: warning:", err)
+        self.assertIn("older uncut", err)
+        bad = json.loads(json.dumps(EDIT))
+        bad["segments"][0]["speed"] = -0.036
+        code, _, err = self.call("export", self.edit("bad.json", bad))
+        self.assertEqual(code, 0)
+        self.assertIn("segment 0: speed -0.036 is not valid", err)
+        code, _, err = self.call("export", self.edit("fine.json"))
+        self.assertEqual((code, "warning" in err), (0, False))
+
+    def test_an_edit_from_a_newer_uncut_is_refused(self):
+        newer = dict(EDIT, format=core.EDIT_FORMAT + 1)
+        self.refused("export", self.edit("new.json", newer), saying="newer than this uncut reads")
+        self.refused("export", self.edit("odd.json", dict(EDIT, format="two")), saying="newer than this uncut reads")
+
+    def test_verify_says_when_a_segment_was_too_short_for_the_far_offsets(self):
+        rows = [{"segment": 0, "kind": "matched", "ssim": 0.8, "verdict": "degraded", "best_shift": 0, "not_tried_s": 2.0},
+                {"segment": 1, "kind": "matched", "ssim": 0.8, "verdict": "degraded", "best_shift": 0, "not_tried_s": 0.0}]
+        with mock.patch.object(core, "verify", lambda *_: rows), mock.patch.object(cli, "need_ffmpeg"):
+            _, out, _ = self.call("verify", self.edit(), self.path("r.mp4", "x"))
+        first, second = out.splitlines()
+        self.assertIn("too short to rule out an offset of up to 2 s", first)
+        self.assertNotIn("too short", second)
 
     def test_a_missing_or_damaged_edit_is_refused(self):
         for cmd in ("render", "export"):
