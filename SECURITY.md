@@ -3,15 +3,15 @@
 ## Reporting a vulnerability
 
 Please report it privately, not in a public issue: use **Report a vulnerability** on the
-[Security tab](https://github.com/carlok/uncut/security/advisories/new). Include what you ran, the uncut commit
-(`git rev-parse HEAD`), your ffmpeg version (`ffmpeg -version`), and, if a file triggers it, how to make one.
+[Security tab](https://github.com/carlok/uncut/security/advisories/new). Include what you ran, the uncut version or commit
+(`uncut --version`, `git rev-parse HEAD`), your ffmpeg version (`ffmpeg -version`), and, if a file triggers it, how to make one.
 
 This is a one-person hobby project. I will read a report within about a week and say whether I think it is a
 vulnerability. There is no bounty.
 
 ## Supported versions
 
-There are no releases. Only the latest commit on `main` is supported.
+Only the latest [release](https://github.com/carlok/uncut/releases) and the latest commit on `main` are supported.
 
 ## What counts
 

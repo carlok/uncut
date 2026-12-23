@@ -21,7 +21,14 @@ python -m uncut diff    edit_v1.json edit_v2.json         # how a later export d
 ```
 
 Nothing needs installing to run it from a checkout. `pip install .` (or `pipx install .`) also gives an `uncut` command
-with the same arguments; it adds no dependency, and `uncut --version` says which version it is.
+with the same arguments; it adds no dependency, and `uncut --version` says which version it is. To install a release
+without cloning:
+
+```
+pipx install git+https://github.com/carlok/uncut@v0.1.0
+```
+
+What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
 `edit.md` looks like:
 
